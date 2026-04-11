@@ -9,6 +9,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "backend", "backend", "{FE36
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibraryInformationSystem.Api", "src\backend\LibraryInformationSystem.Api\LibraryInformationSystem.Api.csproj", "{E0637D99-C924-405D-8B93-DFA54A4EBEB9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibraryInformationSystem.DAL", "src\backend\LibraryInformationSystem.DAL\LibraryInformationSystem.DAL.csproj", "{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -31,6 +33,18 @@ Global
 		{E0637D99-C924-405D-8B93-DFA54A4EBEB9}.Release|x64.Build.0 = Release|Any CPU
 		{E0637D99-C924-405D-8B93-DFA54A4EBEB9}.Release|x86.ActiveCfg = Release|Any CPU
 		{E0637D99-C924-405D-8B93-DFA54A4EBEB9}.Release|x86.Build.0 = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|x64.Build.0 = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Debug|x86.Build.0 = Debug|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|x64.ActiveCfg = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|x64.Build.0 = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|x86.ActiveCfg = Release|Any CPU
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -38,5 +52,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{FE360695-3F2B-1049-3887-35FBB5135923} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{E0637D99-C924-405D-8B93-DFA54A4EBEB9} = {FE360695-3F2B-1049-3887-35FBB5135923}
+		{632C3A85-E6E3-4AEE-A845-833AA5D94C3D} = {FE360695-3F2B-1049-3887-35FBB5135923}
 	EndGlobalSection
 EndGlobal

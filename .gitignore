@@ -1,0 +1,20 @@
+# .NET artifacts
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+.idea
+
+# Node artifacts
+**/node_modules/
+src/frontend/.next/
+.pnpm-store/
+
+# Environment files
+.env
+*.local
+
+# Local SDK bootstrap artifacts
+.dotnet/
+.dotnet-install.sh

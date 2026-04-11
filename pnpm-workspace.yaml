@@ -1,0 +1,6 @@
+packages:
+  - src/frontend
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

@@ -1,0 +1,48 @@
+
+using LibraryInformationSystem.DAL.Entities;
+using LibraryInformationSystem.DAL.Options;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LibraryInformationSystem.DAL.Installers;
+
+public class DALInstaller
+{
+    public void Install(IServiceCollection serviceCollection, DALOptions dalOptions, Action<IdentityBuilder>? identityBuilder = null)
+    {
+        var builder = serviceCollection.AddIdentityCore<UserEntity>(o =>
+            {
+                o.Stores.MaxLengthForKeys = 128;
+                o.SignIn.RequireConfirmedAccount = false;
+            })
+            .AddEntityFrameworkStores<LibraryDbContext>()
+            .AddRoles<RoleEntity>()
+            .AddDefaultTokenProviders()
+            .AddSignInManager<SignInManager<UserEntity>>();
+        
+        serviceCollection.AddDbContext<LibraryDbContext>(x => x.UseNpgsql(dalOptions.ConnectionString));
+        
+        serviceCollection.AddScoped<IUserStore<UserEntity>>(provider =>
+        {
+            var context = provider.GetRequiredService<LibraryDbContext>();
+            var store = new UserStore<UserEntity, RoleEntity, LibraryDbContext, Guid>(context);
+            store.AutoSaveChanges = false;
+            return store;
+        });
+        
+        serviceCollection.AddScoped<IRoleStore<RoleEntity>>(provider =>
+        {
+            var context = provider.GetRequiredService<LibraryDbContext>();
+            var store = new RoleStore<RoleEntity, LibraryDbContext, Guid>(context);
+            store.AutoSaveChanges = false;
+            return store;
+        });
+        
+        if (identityBuilder != null)
+        {
+            identityBuilder(builder);
+        }
+    }
+}

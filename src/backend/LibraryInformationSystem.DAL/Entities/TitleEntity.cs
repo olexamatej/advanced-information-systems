@@ -1,4 +1,4 @@
-using LibraryInformationSystem.DAL.Entities.Enums;
+using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.DAL.Entities.Interfaces;
 using Mapster;
 
@@ -12,7 +12,9 @@ public class TitleEntity : IEntity
     public int Pages { get; set; }
     public Genre Genre { get; set; }
     public string? Description { get; set; }
-    public string? CoverImage { get; set; }
+    
+    public Guid CoverImageId { get; set; }
+    public FileEntity? CoverImage { get; set; }
 
     public ICollection<AuthorEntity> Authors { get; set; } = [];
     public ICollection<PhysicalCopyEntity> PhysicalCopies { get; set; } = [];

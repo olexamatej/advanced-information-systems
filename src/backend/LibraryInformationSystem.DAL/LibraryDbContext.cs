@@ -57,6 +57,13 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
             .WithMany(u => u.Reservations)
             .HasForeignKey(r => r.UserId)
             .OnDelete(DeleteBehavior.Restrict);
+        
+        // CoverImage -> TitleEntity (one-to-many) 
+        modelBuilder.Entity<TitleEntity>()
+            .HasOne(t=>t.CoverImage)
+            .WithMany()
+            .HasForeignKey(t=>t.CoverImageId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // PhysicalCopy -> Borrow (one-to-many)
         modelBuilder.Entity<BorrowEntity>()

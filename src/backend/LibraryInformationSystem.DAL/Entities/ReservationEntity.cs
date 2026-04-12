@@ -1,5 +1,6 @@
-using LibraryInformationSystem.DAL.Entities.Enums;
+using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.DAL.Entities.Interfaces;
+using Mapster;
 
 namespace LibraryInformationSystem.DAL.Entities;
 
@@ -14,4 +15,12 @@ public class ReservationEntity : IEntity
 
     public Guid UserId { get; set; }
     public UserEntity? User { get; set; }
+}
+
+public class ReservationEntityMapperProfile  : IRegister
+{
+    public void Register(TypeAdapterConfig config)
+    {
+        config.NewConfig<ReservationEntity, ReservationEntity>();
+    }
 }

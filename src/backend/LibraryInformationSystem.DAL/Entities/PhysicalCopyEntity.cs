@@ -1,5 +1,6 @@
-using LibraryInformationSystem.DAL.Entities.Enums;
+using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.DAL.Entities.Interfaces;
+using Mapster;
 
 namespace LibraryInformationSystem.DAL.Entities;
 
@@ -14,4 +15,12 @@ public class PhysicalCopyEntity : IEntity
     public TitleEntity? Title { get; set; }
 
     public ICollection<BorrowEntity> Borrows { get; set; } = [];
+}
+
+public class PhysicalCopyMapperProfile  : IRegister
+{
+    public void Register(TypeAdapterConfig config)
+    {
+        config.NewConfig<PhysicalCopyEntity, PhysicalCopyEntity>();
+    }
 }

@@ -22,7 +22,7 @@ public class DALInstaller
             .AddDefaultTokenProviders()
             .AddSignInManager<SignInManager<UserEntity>>();
         
-        serviceCollection.AddDbContext<LibraryDbContext>(x => x.UseNpgsql(dalOptions.ConnectionString));
+        serviceCollection.AddDbContext<LibraryDbContext>(dalOptions.DbContextOptionsBuilder);
         
         serviceCollection.AddScoped<IUserStore<UserEntity>>(provider =>
         {

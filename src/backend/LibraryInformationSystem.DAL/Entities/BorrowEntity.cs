@@ -1,5 +1,6 @@
-using LibraryInformationSystem.DAL.Entities.Enums;
+using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.DAL.Entities.Interfaces;
+using Mapster;
 
 namespace LibraryInformationSystem.DAL.Entities;
 
@@ -24,4 +25,12 @@ public class BorrowEntity : IEntity
     public UserEntity? ReceivedByEmployee { get; set; }
 
     public ICollection<FineEntity> Fines { get; set; } = [];
+}
+
+public class BorrowEntityMapperProfile  : IRegister
+{
+    public void Register(TypeAdapterConfig config)
+    {
+        config.NewConfig<BorrowEntity, BorrowEntity>();
+    }
 }

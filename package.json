@@ -6,5 +6,8 @@
     "frontend:dev": "pnpm --dir src/frontend dev",
     "frontend:build": "pnpm --dir src/frontend build",
     "frontend:lint": "pnpm --dir src/frontend lint"
+  },
+  "dependencies": {
+    "lucide-react": "^1.8.0"
   }
 }

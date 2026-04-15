@@ -32,6 +32,7 @@ export interface GenreStyle {
   border: string;
   gradient: string;
   lightBg: string;
+  color: string;
 }
 
 export const genreStyles: Record<Genre, GenreStyle> = {
@@ -41,6 +42,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#D4C8D4]",
     gradient: "from-[#9B8AA5] to-[#7A6A7D]",
     lightBg: "bg-[#9B8AA5]/10",
+    color: "#9B8AA5",
   },
   [Genre.SCIENCE_FICTION]: {
     bg: "bg-[#E0E6DC]",
@@ -48,6 +50,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#C8D4C0]",
     gradient: "from-[#8C9A84] to-[#6B7A62]",
     lightBg: "bg-[#8C9A84]/10",
+    color: "#8C9A84",
   },
   [Genre.MYSTERY]: {
     bg: "bg-[#E5E4E2]",
@@ -55,6 +58,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#D0CFCB]",
     gradient: "from-[#4A4A48] to-[#2D2D2B]",
     lightBg: "bg-[#4A4A48]/10",
+    color: "#4A4A48",
   },
   [Genre.ROMANCE]: {
     bg: "bg-[#F0E4E2]",
@@ -62,6 +66,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#E0D0CC]",
     gradient: "from-[#C9A9A6] to-[#A98986]",
     lightBg: "bg-[#C9A9A6]/10",
+    color: "#C9A9A6",
   },
   [Genre.HISTORY]: {
     bg: "bg-[#F2E6DE]",
@@ -69,6 +74,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#E6D0C4]",
     gradient: "from-[#C27B66] to-[#A05A45]",
     lightBg: "bg-[#C27B66]/10",
+    color: "#C27B66",
   },
   [Genre.TECHNOLOGY]: {
     bg: "bg-[#E0E4E0]",
@@ -76,6 +82,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#C8D0C8]",
     gradient: "from-[#2D3A31] to-[#1A251E]",
     lightBg: "bg-[#2D3A31]/10",
+    color: "#2D3A31",
   },
   [Genre.BIOGRAPHY]: {
     bg: "bg-[#EBE8E2]",
@@ -83,6 +90,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     border: "border-[#D8D0C8]",
     gradient: "from-[#A89F91] to-[#8A8173]",
     lightBg: "bg-[#A89F91]/10",
+    color: "#A89F91",
   },
 };
 
@@ -95,49 +103,6 @@ export function getGenreStyle(genre: Genre): GenreStyle {
 export function getGenreGradient(genre: Genre): string {
   return genreStyles[genre]?.gradient || genreStyles[Genre.FICTION].gradient;
 }
-
-// Font families (CSS variable references)
-export const fonts = {
-  heading: "font-[family-name:var(--font-heading)]",
-  body: "font-[family-name:var(--font-body)]",
-} as const;
-
-// Common component class combinations
-export const commonClasses = {
-  // Cards
-  card: "bg-white rounded-3xl border border-[#E6E2DA] shadow-sm",
-  cardHover: "hover:shadow-lg hover:-translate-y-1 transition-all duration-500",
-
-  // Buttons
-  buttonPrimary:
-    "px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300",
-  buttonSecondary:
-    "px-6 py-3 border border-[#E6E2DA] text-[#2D3A31] rounded-full text-sm font-medium hover:bg-[#F9F8F4] transition-all duration-300",
-
-  // Inputs
-  input:
-    "px-4 py-2.5 rounded-full border border-[#E6E2DA] bg-white text-sm text-[#2D3A31] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300",
-
-  // Badges
-  badge:
-    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium",
-  badgeGlass:
-    "backdrop-blur-md bg-white/20 text-white border border-white/30",
-
-  // Stats
-  statIcon:
-    "w-10 h-10 rounded-full flex items-center justify-center",
-  statValue: "font-[family-name:var(--font-heading)] text-2xl font-bold",
-  statLabel: "text-xs text-[#A89F91] tracking-wider uppercase",
-
-  // Section headers
-  sectionHeader:
-    "flex items-center gap-3 mb-6",
-  sectionIcon:
-    "w-10 h-10 rounded-full flex items-center justify-center",
-  sectionTitle:
-    "font-[family-name:var(--font-heading)] text-2xl font-semibold text-[#2D3A31]",
-} as const;
 
 // Hero background patterns
 export const svgPatterns = {

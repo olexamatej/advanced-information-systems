@@ -36,6 +36,12 @@ export enum FineType {
   LOST = "Lost",
 }
 
+export enum UserRole {
+  CUSTOMER = "Customer",
+  EMPLOYEE = "Employee",
+  ADMIN = "Admin",
+}
+
 // Author entity
 export interface Author {
   id: number;
@@ -83,6 +89,7 @@ export interface User {
   email: string;
   passwordHash: string;
   userBanned: boolean;
+  role: UserRole;
 }
 
 // Borrow entity
@@ -277,6 +284,7 @@ export const mockUsers: User[] = [
     email: "john.doe@example.com",
     passwordHash: "",
     userBanned: false,
+    role: UserRole.CUSTOMER,
   },
   {
     id: 2,
@@ -285,6 +293,25 @@ export const mockUsers: User[] = [
     email: "alice.smith@example.com",
     passwordHash: "",
     userBanned: false,
+    role: UserRole.CUSTOMER,
+  },
+  {
+    id: 3,
+    name: "Bob",
+    surname: "Johnson",
+    email: "bob.johnson@library.com",
+    passwordHash: "",
+    userBanned: false,
+    role: UserRole.EMPLOYEE,
+  },
+  {
+    id: 4,
+    name: "Sarah",
+    surname: "Williams",
+    email: "sarah.williams@library.com",
+    passwordHash: "",
+    userBanned: false,
+    role: UserRole.ADMIN,
   },
 ];
 

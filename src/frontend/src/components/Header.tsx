@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, Menu, X } from "lucide-react";
+import { BookMarked, Menu, X, User, Briefcase, Shield } from "lucide-react";
 import { useState } from "react";
 
 const navLinks = [
@@ -11,13 +11,64 @@ const navLinks = [
   { href: "/account", label: "Account" },
 ];
 
+const employeeNavLinks = [
+  { href: "/employee", label: "Borrows" },
+  { href: "/employee/books", label: "Books" },
+  { href: "/employee/users", label: "Users" },
+  { href: "/employee/statistics", label: "Statistics" },
+];
+
+const adminNavLinks = [
+  { href: "/admin", label: "Dashboard" },
+  { href: "/admin/users", label: "User Management" },
+  { href: "/admin/fees", label: "Fee Override" },
+  { href: "/admin/system", label: "System" },
+];
+
+type ViewMode = "customer" | "employee" | "admin";
+
 export default function Header() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>("customer");
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === href;
     return pathname.startsWith(href);
+  };
+
+  const getNavLinks = () => {
+    switch (viewMode) {
+      case "admin":
+        return adminNavLinks;
+      case "employee":
+        return employeeNavLinks;
+      default:
+        return navLinks;
+    }
+  };
+
+  const getViewIcon = () => {
+    switch (viewMode) {
+      case "admin":
+        return <Shield className="w-4 h-4" />;
+      case "employee":
+        return <Briefcase className="w-4 h-4" />;
+      default:
+        return <User className="w-4 h-4" />;
+    }
+  };
+
+  const cycleViewMode = () => {
+    setViewMode((current) => {
+      if (current === "customer") return "employee";
+      if (current === "employee") return "admin";
+      return "customer";
+    });
+  };
+
+  const getViewLabel = () => {
+    return viewMode.charAt(0).toUpperCase() + viewMode.slice(1);
   };
 
   return (
@@ -33,13 +84,13 @@ export default function Header() {
               <BookMarked className="w-5 h-5 text-white" strokeWidth={1.5} />
             </div>
             <span className="font-[family-name:var(--font-heading)] text-xl font-semibold text-[#2D3A31] tracking-tight">
-              Botanical <em className="not-italic font-normal text-[#8C9A84]">Library</em>
+              Lib<em className="not-italic font-normal text-[#8C9A84]">lexa</em>
             </span>
           </Link>
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-8">
-            {navLinks.map((link) => (
+            {getNavLinks().map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -59,6 +110,21 @@ export default function Header() {
 
           {/* Desktop CTA */}
           <div className="hidden md:flex items-center gap-4">
+            {/* View Switcher Button */}
+            <button
+              onClick={cycleViewMode}
+              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
+                viewMode === "admin"
+                  ? "bg-[#C27B66]/20 text-[#C27B66] hover:bg-[#C27B66]/30"
+                  : viewMode === "employee"
+                  ? "bg-[#8C9A84]/20 text-[#2D3A31] hover:bg-[#8C9A84]/40"
+                  : "bg-[#DCCFC2]/50 text-[#2D3A31] hover:bg-[#DCCFC2]"
+              }`}
+              title="Click to switch view mode"
+            >
+              {getViewIcon()}
+              <span>{getViewLabel()}</span>
+            </button>
             <Link
               href="/login"
               className="px-6 py-2.5 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#8C9A84] hover:shadow-lg"
@@ -86,7 +152,7 @@ export default function Header() {
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 right-0 bg-[#F9F8F4] border-b border-[#E6E2DA] shadow-lg animate-in slide-in-from-top-2 duration-300">
           <nav className="flex flex-col py-6 px-6 gap-2">
-            {navLinks.map((link) => (
+            {getNavLinks().map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -100,11 +166,57 @@ export default function Header() {
                 {link.label}
               </Link>
             ))}
-            <div className="mt-4 pt-4 border-t border-[#E6E2DA]">
+            <div className="mt-4 pt-4 border-t border-[#E6E2DA] flex flex-col gap-2">
+              {/* View Switcher Buttons - Mobile */}
+              <div className="text-sm text-[#A89F91] uppercase tracking-wider px-2 mb-1">
+                Switch View
+              </div>
+              <button
+                onClick={() => {
+                  setViewMode("customer");
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
+                  viewMode === "customer"
+                    ? "bg-[#2D3A31] text-white"
+                    : "bg-[#DCCFC2]/50 text-[#2D3A31]"
+                }`}
+              >
+                <User className="w-4 h-4" />
+                <span>Customer</span>
+              </button>
+              <button
+                onClick={() => {
+                  setViewMode("employee");
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
+                  viewMode === "employee"
+                    ? "bg-[#8C9A84] text-white"
+                    : "bg-[#8C9A84]/20 text-[#2D3A31]"
+                }`}
+              >
+                <Briefcase className="w-4 h-4" />
+                <span>Employee</span>
+              </button>
+              <button
+                onClick={() => {
+                  setViewMode("admin");
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
+                  viewMode === "admin"
+                    ? "bg-[#C27B66] text-white"
+                    : "bg-[#C27B66]/20 text-[#2D3A31]"
+                }`}
+              >
+                <Shield className="w-4 h-4" />
+                <span>Admin</span>
+              </button>
               <Link
                 href="/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium"
+                className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium mt-2"
               >
                 Sign In
               </Link>

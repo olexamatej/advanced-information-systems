@@ -1,23 +1,22 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: ais-mysql
-    restart: unless-stopped
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
-    environment:
-      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-rootpassword}"
-      MYSQL_DATABASE: "${MYSQL_DATABASE:-library_is}"
-      MYSQL_USER: "${MYSQL_USER:-library_user}"
-      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-library_password}"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
+  postgres:
+      image: postgres:15.17-trixie
+      container_name: ais-postgres
+      restart: unless-stopped
+      ports:
+        - "${POSTGRES_PORT:-5432}:5432"
+      environment:
+        POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-rootpassword}"
+        POSTGRES_DB: "${POSTGRES_DB:-library_is}"
+        POSTGRES_USER: "${POSTGRES_USER:-library_user}"
+      volumes:
+        - postgres_data:/var/lib/postgresql/data
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-library_user} -d ${POSTGRES_DB:-library_is}"]
+        interval: 10s
+        timeout: 5s
+        retries: 10
+        start_period: 20s
 
 volumes:
-  mysql_data:
+  postgres_data:

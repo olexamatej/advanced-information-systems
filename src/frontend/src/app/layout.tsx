@@ -19,8 +19,8 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: "Library Collection | Botanical Archives",
-  description: "Discover timeless literature in our curated botanical collection",
+  title: "Liblexa | Modern Library System",
+  description: "Discover and manage your library collection with Liblexa",
 };
 
 export default function RootLayout({

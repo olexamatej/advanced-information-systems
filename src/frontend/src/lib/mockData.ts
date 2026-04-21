@@ -1,18 +1,21 @@
 // Enums based on UML
 export enum Genre {
   FICTION = "Fiction",
-  SCIENCE_FICTION = "Science Fiction",
-  MYSTERY = "Mystery",
-  ROMANCE = "Romance",
+  NON_FICTION = "NonFiction",
+  SCIENCE = "Science",
   HISTORY = "History",
-  TECHNOLOGY = "Technology",
   BIOGRAPHY = "Biography",
+  FANTASY = "Fantasy",
+  ROMANCE = "Romance",
+  THRILLER = "Thriller",
+  HORROR = "Horror",
+  POETRY = "Poetry",
 }
 
 export enum PhysicalCopyState {
-  NEW = "New",
-  GOOD = "Good",
-  WORN = "Worn",
+  AVAILABLE = "Available",
+  BORROWED = "Borrowed",
+  RESERVED = "Reserved",
   DAMAGED = "Damaged",
   LOST = "Lost",
 }
@@ -24,16 +27,17 @@ export enum BorrowState {
 }
 
 export enum ReservationState {
-  PENDING = "Pending",
+  ACTIVE = "Active",
   FULFILLED = "Fulfilled",
   CANCELLED = "Cancelled",
   EXPIRED = "Expired",
 }
 
 export enum FineType {
-  OVERDUE = "Overdue",
-  DAMAGED = "Damaged",
-  LOST = "Lost",
+  LATE_FEE = "LateFee",
+  DAMAGE_FEE = "DamageFee",
+  LOST_ITEM = "LostItem",
+  OTHER = "Other",
 }
 
 export enum UserRole {

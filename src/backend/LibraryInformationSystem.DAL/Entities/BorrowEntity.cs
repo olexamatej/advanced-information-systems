@@ -31,6 +31,6 @@ public class BorrowEntityMapperProfile  : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<BorrowEntity, BorrowEntity>();
+        config.NewConfig<BorrowEntity, BorrowEntity>().MaxDepth(3);
     }
 }

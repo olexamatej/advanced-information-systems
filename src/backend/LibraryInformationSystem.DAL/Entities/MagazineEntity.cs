@@ -11,6 +11,6 @@ public class MagazineEntityMapperProfile  : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<MagazineEntity, MagazineEntity>();
+        config.NewConfig<MagazineEntity, MagazineEntity>().MaxDepth(1);
     }
 }

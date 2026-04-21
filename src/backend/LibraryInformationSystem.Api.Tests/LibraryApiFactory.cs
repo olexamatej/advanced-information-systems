@@ -1,0 +1,65 @@
+using LibraryInformationSystem.DAL;
+using LibraryInformationSystem.DAL.Seeds;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.PostgreSql;
+
+namespace LibraryInformationSystem.Api.Tests;
+
+public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
+        .Build();
+
+    async Task IAsyncLifetime.InitializeAsync()
+    {
+        await _postgres.StartAsync();
+
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+        await db.Database.MigrateAsync();
+        await new TestingSeeds().SeedAsync(db);
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureServices(services =>
+        {
+            var descriptors = services
+                .Where(d => d.ServiceType == typeof(DbContextOptions<LibraryDbContext>))
+                .ToList();
+            foreach (var d in descriptors)
+                services.Remove(d);
+
+            services.AddDbContext<LibraryDbContext>(opts =>
+                opts.UseNpgsql(_postgres.GetConnectionString()));
+        });
+    }
+
+    public HttpClient CreateAnonymousClient() =>
+        CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    public async Task<HttpClient> LoginAsAsync(string email)
+    {
+        var client = CreateAnonymousClient();
+        var res = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = TestingSeeds.DefaultPassword,
+            RememberMe = false,
+        });
+        res.EnsureSuccessStatusCode();
+        return client;
+    }
+
+    public Task<HttpClient> LoginAsAdminAsync() => LoginAsAsync("carol@library.test");
+    public Task<HttpClient> LoginAsEmployeeAsync() => LoginAsAsync("bob@library.test");
+    public Task<HttpClient> LoginAsCustomerAsync() => LoginAsAsync("alice@library.test");
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await _postgres.DisposeAsync();
+    }
+}

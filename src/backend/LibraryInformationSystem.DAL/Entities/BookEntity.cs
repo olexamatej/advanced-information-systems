@@ -12,6 +12,6 @@ public class BookEntityMapperProfile  : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<BookEntity, BookEntity>();
+        config.NewConfig<BookEntity, BookEntity>().MaxDepth(1);
     }
 }

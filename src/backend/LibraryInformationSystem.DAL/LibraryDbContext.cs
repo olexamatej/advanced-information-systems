@@ -15,6 +15,7 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
     public DbSet<ReservationEntity> Reservations => Set<ReservationEntity>();
     public DbSet<BorrowEntity> Borrows => Set<BorrowEntity>();
     public DbSet<FineEntity> Fines => Set<FineEntity>();
+    public DbSet<FileEntity> Files => Set<FileEntity>();
 
     public LibraryDbContext(DbContextOptions<LibraryDbContext> options)
         : base(options)

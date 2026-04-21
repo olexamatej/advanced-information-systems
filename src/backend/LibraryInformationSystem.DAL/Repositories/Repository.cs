@@ -12,7 +12,7 @@ public class Repository<TEntity>(
 {
     private readonly DbSet<TEntity> _dbSet = dbContext.Set<TEntity>();
 
-    public IQueryable<TEntity> Get() => _dbSet.AsNoTracking();
+    public IQueryable<TEntity> Get(bool tracked = false) => tracked? _dbSet : _dbSet.AsNoTracking();
 
     public async ValueTask<bool> ExistsAsync(TEntity entity)
         => await _dbSet.AnyAsync(e => e.Id == entity.Id).ConfigureAwait(false);
@@ -20,9 +20,15 @@ public class Repository<TEntity>(
     public async Task<TEntity> InsertAsync(TEntity entity)
         => (await _dbSet.AddAsync(entity)).Entity;
 
-    public async Task<TEntity> UpdateAsync(TEntity entity)
+    public async Task<TEntity> UpdateAsync(TEntity entity, Func<IQueryable<TEntity>, IQueryable<TEntity>>? include = null)
     {
-        TEntity existingEntity = await _dbSet.SingleAsync(e => e.Id == entity.Id).ConfigureAwait(false);
+        IQueryable<TEntity> query = _dbSet;
+        if (include != null)
+            query = include(query);
+    
+        TEntity existingEntity = await query
+            .SingleAsync(e => e.Id == entity.Id)
+            .ConfigureAwait(false);
         entityMapper.Map(entity, existingEntity);
         return existingEntity;
     }

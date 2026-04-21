@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using LibraryInformationSystem.DAL.Entities.Interfaces;
 using Mapster;
 using Microsoft.AspNetCore.Identity;
@@ -6,12 +7,13 @@ namespace LibraryInformationSystem.DAL.Entities;
 
 public class UserEntity : IdentityUser<Guid>
 {
-    public Guid Id { get; set; }
+    [MaxLength(50)]
     public required string Name { get; set; }
+    [MaxLength(50)]
     public required string Surname { get; set; }
     public bool UserBanned { get; set; }
 
-    public ICollection<ReservationEntity> Reservations { get; set; } = [];
+    public ICollection<ReservationEntity> Reservations { get;} = [];
     public ICollection<BorrowEntity> Borrows { get; set; } = [];
     public ICollection<FineEntity> Fines { get; set; } = [];
     

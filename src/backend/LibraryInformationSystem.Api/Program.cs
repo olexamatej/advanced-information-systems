@@ -1,6 +1,7 @@
 using System.Reflection;
 using Amazon.S3;
 using LibraryInformationSystem.Api.Auth;
+using LibraryInformationSystem.Api.Services;
 using LibraryInformationSystem.Common.Exceptions;
 using Scalar.AspNetCore;
 using LibraryInformationSystem.BL.Extensions;
@@ -92,13 +93,16 @@ builder.Services.AddOpenApi();
 builder.Services.AddControllers()
     .AddJsonOptions(o =>
         o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+builder.Services.AddHostedService<OrphanedFileCleanupService>();
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
         policy
             .WithOrigins(frontendOrigin)
             .AllowAnyHeader()
-            .AllowAnyMethod());
+            .AllowAnyMethod()
+            .AllowCredentials());
 });
 
 var app = builder.Build();

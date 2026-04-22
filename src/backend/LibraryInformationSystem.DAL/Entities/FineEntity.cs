@@ -9,7 +9,7 @@ public class FineEntity : IEntity
     public Guid Id { get; set; }
     public double Amount { get; set; }
     public bool Paid { get; set; }
-    public DateTime PayDate { get; set; }
+    public DateTime? PayDate { get; set; }
     public FineType FineType { get; set; }
     public string? Description { get; set; }
 

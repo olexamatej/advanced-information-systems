@@ -1,10 +1,11 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.PhysicalCopy;
+using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
 using Microsoft.EntityFrameworkCore;
-using LibraryInformationSystem.Common.Exceptions;
 
 namespace LibraryInformationSystem.BL.Facades;
 
@@ -76,7 +77,11 @@ public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysi
 
     public async Task DeleteAsync(Guid id)
     {
-        
+        var hasActiveBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
+            .AnyAsync(b => b.PhysicalCopyId == id && b.BorrowState == BorrowState.Active);
+        if (hasActiveBorrows)
+            throw new DomainException($"Cannot delete physical copy {id} because it has active borrows.");
+
         await unitOfWork.GetRepository<PhysicalCopyEntity>().DeleteAsync(id);
         await unitOfWork.CommitAsync();
     }

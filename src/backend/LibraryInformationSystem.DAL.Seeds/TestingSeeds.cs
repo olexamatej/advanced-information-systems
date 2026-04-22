@@ -196,7 +196,6 @@ public class TestingSeeds : IDataSeeder
                 FineType = FineType.LateFee,
                 Description = "Returned 14 days late.",
                 Paid = false,
-                PayDate = default,
             },
             new FineEntity
             {

@@ -14,7 +14,9 @@ public class AuthenticationService(SignInManager<UserEntity> signInManager, IUni
         var user = await userManager.FindByEmailAsync(email);
         if (user == null) return null;
 
-        var result = await signInManager.CheckPasswordSignInAsync(user, password, false);
+        if (user.UserBanned) return null;
+
+        var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (!result.Succeeded) return null;
 
         await signInManager.SignInAsync(user, rememberMe);

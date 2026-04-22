@@ -235,4 +235,85 @@ public class AuthorsTests(LibraryApiFactory factory)
         var body = await listRes.Content.ReadAsStringAsync();
         Assert.DoesNotContain(id.ToString(), body);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Create_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/authors", new
+        {
+            Name = "Hacker",
+            Surname = "Author",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.DeleteAsync($"/api/authors/{TestingSeeds.AuthorOrwellId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.DeleteAsync($"/api/authors/{TestingSeeds.AuthorOrwellId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PutAsJsonAsync($"/api/authors/{TestingSeeds.AuthorOrwellId}", new
+        {
+            Id = TestingSeeds.AuthorOrwellId,
+            Name = "Hacked",
+            Surname = "Orwell",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Delete_NonExistentAuthor_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.DeleteAsync($"/api/authors/{Guid.NewGuid()}");
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_NonExistentAuthor_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await client.PutAsJsonAsync($"/api/authors/{nonExistentId}", new
+        {
+            Id = nonExistentId,
+            Name = "Ghost",
+            Surname = "Author",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
 }

@@ -347,4 +347,228 @@ public class UsersTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetById_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ban_WithEmployee_Returns403()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsync($"/api/users/{TestingSeeds.UserCustomerId}/ban", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unban_WithEmployee_Returns403()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsync($"/api/users/{TestingSeeds.UserCustomerId}/unban", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ban_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsync($"/api/users/{TestingSeeds.UserCustomerId}/ban", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateRole_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PutAsJsonAsync($"/api/users/{TestingSeeds.UserCustomerId}/roles", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            Role = "Admin",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserBorrows_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}/borrows");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserBorrows_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}/borrows");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserFines_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}/fines");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserReservations_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/users/{TestingSeeds.UserCustomerId}/reservations");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Ban_NonExistentUser_ReturnsNonSuccess()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+
+        var res = await adminClient.PostAsync($"/api/users/{Guid.NewGuid()}/ban", null);
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unban_NonExistentUser_ReturnsNonSuccess()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+
+        var res = await adminClient.PostAsync($"/api/users/{Guid.NewGuid()}/unban", null);
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_NonExistentUser_ReturnsNonSuccess()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await adminClient.PatchAsJsonAsync($"/api/users/{nonExistentId}", new
+        {
+            Id = nonExistentId,
+            Name = "Ghost",
+            Surname = "User",
+            Email = "ghost@library.test",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateRole_NonExistentUser_ReturnsNonSuccess()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await adminClient.PutAsJsonAsync($"/api/users/{nonExistentId}/roles", new
+        {
+            UserId = nonExistentId,
+            Role = "Customer",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserBorrows_NonExistentUser_DoesNotReturn500()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync($"/api/users/{Guid.NewGuid()}/borrows");
+
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserFines_NonExistentUser_DoesNotReturn500()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync($"/api/users/{Guid.NewGuid()}/fines");
+
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserReservations_NonExistentUser_DoesNotReturn500()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync($"/api/users/{Guid.NewGuid()}/reservations");
+
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_IdMismatch_Returns400()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+
+        var res = await adminClient.PatchAsJsonAsync($"/api/users/{TestingSeeds.UserCustomerId}", new
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mismatch",
+            Surname = "Test",
+            Email = "mismatch@library.test",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateRole_IdMismatch_Returns400()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+
+        var res = await adminClient.PutAsJsonAsync($"/api/users/{TestingSeeds.UserCustomerId}/roles", new
+        {
+            UserId = Guid.NewGuid(),
+            Role = "Employee",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
 }

@@ -298,4 +298,216 @@ public class FineTests(LibraryApiFactory factory)
             Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         }
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Create_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/fines", new
+        {
+            BorrowId = TestingSeeds.BorrowReturnedId,
+            Amount = 5.00,
+            FineType = 0,
+            Description = "Anon fine attempt",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/fines", new
+        {
+            BorrowId = TestingSeeds.BorrowReturnedId,
+            Amount = 5.00,
+            FineType = 0,
+            Description = "Customer fine attempt",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Pay_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsync($"/api/fines/{TestingSeeds.FineUnpaidId}/pay", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Pay_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsync($"/api/fines/{TestingSeeds.FineUnpaidId}/pay", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Waive_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync($"/api/fines/{TestingSeeds.FineUnpaidId}/waive", new
+        {
+            Reason = "Anon waive attempt",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Waive_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/fines/{TestingSeeds.FineUnpaidId}/waive", new
+        {
+            Reason = "Customer waive attempt",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PatchAsJsonAsync($"/api/fines/{TestingSeeds.FineUnpaidId}", new
+        {
+            Id = TestingSeeds.FineUnpaidId,
+            Amount = 99.00,
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/fines/{TestingSeeds.FineUnpaidId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/fines/{TestingSeeds.FineUnpaidId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Pay_AlreadyPaidFine_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsync($"/api/fines/{TestingSeeds.FinePaidId}/pay", null);
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Waive_AlreadyPaidFine_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/fines/{TestingSeeds.FinePaidId}/waive", new
+        {
+            Reason = "Waiving an already paid fine",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Pay_NonExistentFine_Returns404()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsync($"/api/fines/{Guid.NewGuid()}/pay", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Waive_NonExistentFine_Returns404()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/fines/{Guid.NewGuid()}/waive", new
+        {
+            Reason = "Waive nonexistent",
+        });
+
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_NonExistentBorrowId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/fines", new
+        {
+            BorrowId = Guid.NewGuid(),
+            Amount = 5.00,
+            FineType = 0,
+            Description = "Fine for non-existent borrow",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_NonExistentFine_ReturnsNonSuccess()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await adminClient.PatchAsJsonAsync($"/api/fines/{nonExistentId}", new
+        {
+            Id = nonExistentId,
+            Amount = 10.00,
+            Description = "Update non-existent",
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_IdMismatch_Returns400()
+    {
+        var adminClient = await factory.LoginAsAdminAsync();
+
+        var res = await adminClient.PatchAsJsonAsync($"/api/fines/{TestingSeeds.FineUnpaidId}", new
+        {
+            Id = Guid.NewGuid(),
+            Amount = 10.00,
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
 }

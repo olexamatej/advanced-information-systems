@@ -236,4 +236,161 @@ public class BorrowTests(LibraryApiFactory factory)
         var body = await returnRes.Content.ReadAsStringAsync();
         Assert.Contains("ReturnedDamaged", body);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetById_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/borrows/{TestingSeeds.BorrowActiveId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/borrows/{TestingSeeds.BorrowActiveId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetOverdue_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync("/api/borrows/overdue");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetOverdue_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync("/api/borrows/overdue");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Return_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync($"/api/borrows/{TestingSeeds.BorrowActiveId}/return", new
+        {
+            ReturnState = 1,
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Return_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/borrows/{TestingSeeds.BorrowActiveId}/return", new
+        {
+            ReturnState = 1,
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Return_AlreadyReturnedBorrow_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/borrows/{TestingSeeds.BorrowReturnedId}/return", new
+        {
+            ReturnState = 1,
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Return_NonExistentBorrow_Returns404()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync($"/api/borrows/{Guid.NewGuid()}/return", new
+        {
+            ReturnState = 1,
+        });
+
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithNonExistentCopyId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            PhysicalCopyId = Guid.NewGuid(),
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithNonExistentUserId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = Guid.NewGuid(),
+            PhysicalCopyId = TestingSeeds.CopyNatGeoId,
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_AlreadyBorrowedCopy_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        // Copy1984_1Id has state Borrowed in seed data
+        var res = await client.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            PhysicalCopyId = TestingSeeds.Copy1984_1Id,
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAll_WithEmployee_DoesNotReturn500()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync("/api/borrows");
+
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
 }

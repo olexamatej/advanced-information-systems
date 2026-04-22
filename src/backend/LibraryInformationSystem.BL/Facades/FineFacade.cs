@@ -1,5 +1,6 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Fine;
+using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
@@ -74,6 +75,9 @@ public class FineFacade(IUnitOfWork unitOfWork, IMapper mapper) : IFineFacade
             .FirstOrDefaultAsync(f => f.Id == id)
             ?? throw new KeyNotFoundException($"Fine {id} not found.");
 
+        if (entity.Paid)
+            throw new DomainException($"Fine {id} has already been paid.");
+
         entity.Paid = true;
         entity.PayDate = DateTime.UtcNow;
         var updated = await unitOfWork.GetRepository<FineEntity>().UpdateAsync(entity);
@@ -86,6 +90,9 @@ public class FineFacade(IUnitOfWork unitOfWork, IMapper mapper) : IFineFacade
         var entity = await unitOfWork.GetRepository<FineEntity>().Get()
             .FirstOrDefaultAsync(f => f.Id == id)
             ?? throw new KeyNotFoundException($"Fine {id} not found.");
+
+        if (entity.Paid)
+            throw new DomainException($"Fine {id} has already been paid and cannot be waived.");
 
         entity.Paid = true;
         entity.PayDate = DateTime.UtcNow;

@@ -485,4 +485,189 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, getRes.StatusCode);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Update_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PutAsJsonAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}", new
+        {
+            Id = TestingSeeds.BookNineteenEightyFourId,
+            TitleName = "Hacked Title",
+            Genre = 0,
+            PublicationDate = new DateTime(1949, 6, 8, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 328,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.DeleteAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateMagazine_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
+        {
+            TitleName = "Anon Magazine",
+            Genre = 2,
+            PublicationDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 80,
+            Issn = "0000-0001",
+            AuthorIds = new[] { TestingSeeds.AuthorMartinId },
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateMagazine_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
+        {
+            TitleName = "Customer Magazine",
+            Genre = 2,
+            PublicationDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 80,
+            Issn = "0000-0002",
+            AuthorIds = new[] { TestingSeeds.AuthorMartinId },
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PutAsJsonAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}", new
+        {
+            Id = TestingSeeds.BookNineteenEightyFourId,
+            TitleName = "Hacked Title",
+            Genre = 0,
+            PublicationDate = new DateTime(1949, 6, 8, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 328,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCopies_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}/copies");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCopies_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}/copies");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Delete_NonExistentTitle_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.DeleteAsync($"/api/inventory/titles/{Guid.NewGuid()}");
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_NonExistentTitle_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await client.PutAsJsonAsync($"/api/inventory/titles/{nonExistentId}", new
+        {
+            Id = nonExistentId,
+            TitleName = "Ghost Book",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 100,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_IdMismatch_Returns400()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PutAsJsonAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}", new
+        {
+            Id = Guid.NewGuid(),
+            TitleName = "Mismatch Book",
+            Genre = 0,
+            PublicationDate = new DateTime(1949, 6, 8, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 328,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateBook_WithNonExistentAuthorId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        {
+            TitleName = "Orphan Book",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 100,
+            Isbn = "777-7-77-777777-7",
+            AuthorIds = new[] { Guid.NewGuid() },
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCopies_NonExistentTitle_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync($"/api/inventory/titles/{Guid.NewGuid()}/copies");
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
 }

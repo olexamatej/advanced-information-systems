@@ -1,6 +1,7 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Reservation;
 using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
@@ -52,7 +53,15 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
 
     public async Task<ReservationDetailModel> CreateAsync(ReservationCreateModel model)
     {
-      
+        var titleExists = await unitOfWork.GetRepository<TitleEntity>().Get()
+            .AnyAsync(t => t.Id == model.TitleId);
+        if (!titleExists)
+            throw new KeyNotFoundException($"Title {model.TitleId} not found.");
+
+        var userExists = await unitOfWork.GetUserManager().FindByIdAsync(model.UserId.ToString()) is not null;
+        if (!userExists)
+            throw new KeyNotFoundException($"User {model.UserId} not found.");
+
         var entity = new ReservationEntity
         {
             Id = Guid.NewGuid(),
@@ -78,6 +87,9 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
             .FirstOrDefaultAsync(r => r.Id == id);
 
         if (entity is null) throw new KeyNotFoundException($"Reservation {id} not found.");
+
+        if (entity.State != ReservationState.Active)
+            throw new DomainException($"Reservation {id} cannot be cancelled because it is already in state '{entity.State}'.");
 
         entity.State = ReservationState.Cancelled;
         await unitOfWork.GetRepository<ReservationEntity>().UpdateAsync(entity);

@@ -1,4 +1,5 @@
 using LibraryInformationSystem.DAL;
+using LibraryInformationSystem.DAL.FileProviders;
 using LibraryInformationSystem.DAL.Seeds;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -27,6 +28,7 @@ public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.ConfigureServices(services =>
         {
+            // Swap database
             var descriptors = services
                 .Where(d => d.ServiceType == typeof(DbContextOptions<LibraryDbContext>))
                 .ToList();
@@ -35,6 +37,13 @@ public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
             services.AddDbContext<LibraryDbContext>(opts =>
                 opts.UseNpgsql(_postgres.GetConnectionString()));
+
+            // Swap object storage with in-memory implementation
+            var storageDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(IObjectStorageProvider));
+            if (storageDescriptor is not null)
+                services.Remove(storageDescriptor);
+
+            services.AddSingleton<IObjectStorageProvider, InMemoryObjectStorageProvider>();
         });
     }
 

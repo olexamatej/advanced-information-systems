@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LibraryInformationSystem.Api.Auth;
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Reservation;
@@ -14,6 +15,11 @@ public class ReservationsController(
     IReservationFacade facade,
     IAuthorizationService authorizationService) : ControllerBase
 {
+    private Guid CurrentUserId =>
+        Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    private bool IsStaff =>
+        User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Employee);
     [Authorize(Roles = Roles.AdminOrEmployee)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] Guid? userId, [FromQuery] ReservationState? state)
@@ -30,6 +36,9 @@ public class ReservationsController(
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ReservationCreateModel model)
     {
+        if (!IsStaff)
+            model.UserId = CurrentUserId;
+
         var created = await facade.CreateAsync(model);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }

@@ -15,6 +15,9 @@ public class DALInstaller
         var builder = serviceCollection.AddIdentityCore<UserEntity>(o =>
             {
                 o.SignIn.RequireConfirmedAccount = false;
+                o.Lockout.AllowedForNewUsers = true;
+                o.Lockout.MaxFailedAccessAttempts = 5;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<LibraryDbContext>()
             .AddRoles<RoleEntity>()

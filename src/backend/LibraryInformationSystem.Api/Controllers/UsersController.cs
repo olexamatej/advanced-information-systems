@@ -58,6 +58,11 @@ public class UsersController(
     public async Task<IActionResult> UpdateRole(Guid id, [FromBody] UserRoleUpdateModel model)
     {
         if (id != model.UserId) return BadRequest("Route id does not match body UserId.");
+
+        var validRoles = new[] { Roles.Admin, Roles.Employee, Roles.Customer };
+        if (!validRoles.Contains(model.Role))
+            return BadRequest($"Invalid role. Must be one of: {string.Join(", ", validRoles)}.");
+
         var updated = await facade.UpdateRoleAsync(model);
         return Ok(updated);
     }

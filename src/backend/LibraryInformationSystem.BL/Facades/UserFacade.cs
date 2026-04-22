@@ -101,9 +101,8 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         await unitOfWork.GetUserManager().RemoveFromRolesAsync(user, currentRoles);
         await unitOfWork.CommitAsync();
         
-        // Ensure role exists
         if (!await unitOfWork.GetRoleManager().RoleExistsAsync(model.Role))
-            await unitOfWork.GetRoleManager().CreateAsync(new RoleEntity { Name = model.Role });
+            throw new KeyNotFoundException($"Role '{model.Role}' does not exist.");
 
         await unitOfWork.GetUserManager().AddToRoleAsync(user, model.Role);
         await unitOfWork.CommitAsync();

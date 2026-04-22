@@ -154,7 +154,7 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.Property<bool>("Paid")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime>("PayDate")
+                    b.Property<DateTime?>("PayDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("UserId")
@@ -604,7 +604,7 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.HasOne("LibraryInformationSystem.DAL.Entities.FileEntity", "CoverImage")
                         .WithMany()
                         .HasForeignKey("CoverImageId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("CoverImage");
                 });

@@ -49,6 +49,9 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
     public async Task<BorrowDetailModel> CreateAsync(BorrowCreateModel model, Guid issuedByEmployeeId)
     {
         
+        if (model.DueDate <= DateTime.UtcNow)
+            throw new DomainException("DueDate must be in the future.");
+
         var entity = new BorrowEntity
         {
             Id = Guid.NewGuid(),
@@ -96,15 +99,14 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
         entity.ReturnState = model.ReturnState;
         entity.ReceivedByEmployeeId = receivedByEmployeeId;
 
-        // Update copy state based on return condition
-        if (entity.PhysicalCopy is not null)
+        if (entity.PhysicalCopy is null)
+            throw new KeyNotFoundException($"PhysicalCopy for borrow {borrowId} could not be loaded.");
+
+        entity.PhysicalCopy.State = model.ReturnState switch
         {
-            entity.PhysicalCopy.State = model.ReturnState switch
-            {
-                ReturnState.ReturnedDamaged => PhysicalCopyState.Damaged,
-                _ => PhysicalCopyState.Available,
-            };
-        }
+            ReturnState.ReturnedDamaged => PhysicalCopyState.Damaged,
+            _ => PhysicalCopyState.Available,
+        };
 
         var updated = await unitOfWork.GetRepository<BorrowEntity>().UpdateAsync(entity,q=>q.Include(b => b.PhysicalCopy));
         await unitOfWork.CommitAsync();

@@ -128,6 +128,8 @@ app.UseExceptionHandler(errApp => errApp.Run(async ctx =>
             new { errors = (IReadOnlyList<string>)["Unauthorized."] }),
         KeyNotFoundException k => (StatusCodes.Status404NotFound,
             new { errors = (IReadOnlyList<string>)[k.Message] }),
+        Microsoft.EntityFrameworkCore.DbUpdateException dbEx => (StatusCodes.Status422UnprocessableEntity,
+            new { errors = (IReadOnlyList<string>)[dbEx.InnerException?.Message ?? dbEx.Message] }),
         _ => (StatusCodes.Status500InternalServerError,
             new { errors = (IReadOnlyList<string>)["An unexpected error occurred."] }),
     };

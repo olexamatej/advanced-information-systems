@@ -25,14 +25,20 @@ public class Repository<TEntity>(
         IQueryable<TEntity> query = _dbSet;
         if (include != null)
             query = include(query);
-    
-        TEntity existingEntity = await query
-            .SingleAsync(e => e.Id == entity.Id)
-            .ConfigureAwait(false);
+
+        var existingEntity = await query
+            .SingleOrDefaultAsync(e => e.Id == entity.Id)
+            .ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"{typeof(TEntity).Name} {entity.Id} not found.");
+
         entityMapper.Map(entity, existingEntity);
         return existingEntity;
     }
 
     public async Task DeleteAsync(Guid entityId)
-        => _dbSet.Remove(await _dbSet.SingleAsync(i => i.Id == entityId).ConfigureAwait(false));
+    {
+        var entity = await _dbSet.SingleOrDefaultAsync(i => i.Id == entityId).ConfigureAwait(false)
+            ?? throw new KeyNotFoundException($"{typeof(TEntity).Name} {entityId} not found.");
+        _dbSet.Remove(entity);
+    }
 }

@@ -4,6 +4,7 @@ using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
 using Microsoft.EntityFrameworkCore;
+using LibraryInformationSystem.Common.Exceptions;
 
 namespace LibraryInformationSystem.BL.Facades;
 
@@ -11,6 +12,14 @@ public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysi
 {
     public async Task<IEnumerable<PhysicalCopyListModel>> GetAllAsync(Guid? titleId = null)
     {
+        if(titleId is not null)
+        {
+            var titleExists = await unitOfWork.GetRepository<TitleEntity>().Get()
+                .AnyAsync(t => t.Id == titleId.Value);
+            if (!titleExists)
+                throw new KeyNotFoundException($"Title {titleId.Value} not found.");
+        }
+        
         
         var query = unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
             .Include(c => c.Title)
@@ -34,7 +43,11 @@ public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysi
 
     public async Task<PhysicalCopyDetailModel> CreateAsync(PhysicalCopyCreateModel model)
     {
-        
+        var titleExists = await unitOfWork.GetRepository<TitleEntity>().Get()
+            .AnyAsync(t => t.Id == model.TitleId);
+        if (!titleExists)
+            throw new KeyNotFoundException($"Title {model.TitleId} not found.");
+
         var entity = new PhysicalCopyEntity
         {
             Id = Guid.NewGuid(),

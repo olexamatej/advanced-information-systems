@@ -225,4 +225,99 @@ public class ReservationTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetById_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/reservations/{TestingSeeds.ReservationActiveId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync($"/api/reservations/{TestingSeeds.ReservationActiveId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancel_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsync($"/api/reservations/{TestingSeeds.ReservationActiveId}/cancel", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAll_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.GetAsync("/api/reservations");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Cancel_AlreadyCancelledReservation_ReturnsNonSuccess()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+
+        var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = TestingSeeds.BookNineteenEightyFourId,
+        });
+        createRes.EnsureSuccessStatusCode();
+        var id = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        await customerClient.PostAsync($"/api/reservations/{id}/cancel", null);
+        var secondCancel = await customerClient.PostAsync($"/api/reservations/{id}/cancel", null);
+
+        Assert.False(secondCancel.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, secondCancel.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_NonExistentTitleId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = Guid.NewGuid(),
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_NonExistentUserId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = Guid.NewGuid(),
+            TitleId = TestingSeeds.BookNineteenEightyFourId,
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
 }

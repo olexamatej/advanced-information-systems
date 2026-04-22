@@ -351,4 +351,100 @@ public class PhysicalCopiesTests(LibraryApiFactory factory)
         var body = await listRes.Content.ReadAsStringAsync();
         Assert.DoesNotContain(id.ToString(), body);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Create_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/inventory/copies", new
+        {
+            TitleId = TestingSeeds.BookNineteenEightyFourId,
+            PurchaseDate = new DateTime(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            State = 0,
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.DeleteAsync($"/api/inventory/copies/{TestingSeeds.Copy1984_2Id}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PatchAsJsonAsync($"/api/inventory/copies/{TestingSeeds.Copy1984_2Id}", new
+        {
+            Id = TestingSeeds.Copy1984_2Id,
+            State = 4,
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WithCustomer_Returns403()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync($"/api/inventory/copies/{TestingSeeds.Copy1984_2Id}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task Delete_NonExistentCopy_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.DeleteAsync($"/api/inventory/copies/{Guid.NewGuid()}");
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_NonExistentCopy_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var nonExistentId = Guid.NewGuid();
+
+        var res = await client.PatchAsJsonAsync($"/api/inventory/copies/{nonExistentId}", new
+        {
+            Id = nonExistentId,
+            State = 0,
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_NonExistentTitleId_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/inventory/copies", new
+        {
+            TitleId = Guid.NewGuid(),
+            PurchaseDate = new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc),
+            State = 0,
+        });
+
+        Assert.False(res.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
 }

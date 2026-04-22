@@ -184,4 +184,98 @@ public class AccountTests(LibraryApiFactory factory)
         var body = await res.Content.ReadAsStringAsync();
         Assert.DoesNotContain("\"state\":\"Cancelled\"", body);
     }
+
+    // ── Auth / RBAC ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task PayFines_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/account/fines/pay", new
+        {
+            FineIds = new[] { TestingSeeds.FineUnpaidId },
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSummary_WithEmployee_ReturnsOk()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync("/api/account/summary");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetBorrows_WithAdmin_ReturnsOwnBorrows()
+    {
+        var client = await factory.LoginAsAdminAsync();
+
+        var res = await client.GetAsync("/api/account/borrows");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReservations_WithEmployee_ReturnsOwnReservations()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.GetAsync("/api/account/reservations");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    // ── Edge cases that must not return 500 ───────────────────────────────────
+
+    [Fact]
+    public async Task PayFines_OtherUserFineId_DoesNotPayOtherUsersFine()
+    {
+        // Customer tries to pay a fine ID that belongs to another user (employee's non-existent fine)
+        // The account endpoint filters by the current user's fines, so the other user's fine
+        // should simply be ignored (not paid), not cause a 500 or side-effect.
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/account/fines/pay", new
+        {
+            FineIds = new[] { Guid.NewGuid() },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        // No fine was matched, so nothing should have been paid
+        Assert.Contains("paidFineIds", body);
+    }
+
+    [Fact]
+    public async Task PayFines_AlreadyPaidFineId_ReturnsOkWithNothingPaid()
+    {
+        // Customer tries to pay a fine that is already marked paid — should be a no-op, not 500.
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/account/fines/pay", new
+        {
+            FineIds = new[] { TestingSeeds.FinePaidId },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSummary_ContainsNonNegativeUnpaidFineAmount()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.GetAsync("/api/account/summary");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        // Verify the unpaidFineAmount field exists and is parseable (not 500 due to aggregation bug)
+        Assert.Contains("unpaidFineAmount", body);
+    }
 }

@@ -1,6 +1,7 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Title;
 using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
@@ -70,6 +71,10 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             .Where(a => model.AuthorIds.Contains(a.Id))
             .ToListAsync();
 
+        var missingAuthorIds = model.AuthorIds.Except(authors.Select(a => a.Id)).ToList();
+        if (missingAuthorIds.Count > 0)
+            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
+
         var entity = mapper.Map<BookEntity>(model);
         entity.Id = Guid.NewGuid();
         entity.Authors = authors;
@@ -85,6 +90,10 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             .Where(a => model.AuthorIds.Contains(a.Id))
             .ToListAsync();
 
+        var missingAuthorIds = model.AuthorIds.Except(authors.Select(a => a.Id)).ToList();
+        if (missingAuthorIds.Count > 0)
+            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
+
         var entity = mapper.Map<MagazineEntity>(model);
         entity.Id = Guid.NewGuid();
         entity.Authors = authors;
@@ -96,7 +105,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
     public async Task<TitleDetailModel> UpdateAsync(TitleUpdateModel model)
     {
-        var existing = await unitOfWork.GetRepository<TitleEntity>().Get()
+        var existing = await unitOfWork.GetRepository<TitleEntity>().Get(true)
             .Include(t => t.Authors)
             .FirstOrDefaultAsync(t => t.Id == model.Id)
             ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
@@ -104,15 +113,14 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         mapper.Map(model, existing);
         if (model.CoverImageId.HasValue)
             existing.CoverImageId = model.CoverImageId.Value;
-        existing.Authors = await unitOfWork.GetRepository<AuthorEntity>().Get()
+        existing.Authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
             .Where(a => model.AuthorIds.Contains(a.Id))
             .ToListAsync();
 
-        await unitOfWork.GetRepository<TitleEntity>().UpdateAsync(existing);
         await unitOfWork.CommitAsync();
         
         var updated = await unitOfWork.GetRepository<TitleEntity>().Get()
-            .Include(t => t.PhysicalCopies)
+            .Include(t => t.PhysicalCopies).Include(t => t.Authors)
             .FirstOrDefaultAsync(t => t.Id == model.Id) ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
         return mapper.Map<TitleDetailModel>(updated) with { AvailableCopies = CountAvailableCopies(updated) };
     }

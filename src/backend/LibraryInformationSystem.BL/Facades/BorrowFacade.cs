@@ -1,6 +1,7 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Borrow;
 using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
@@ -64,6 +65,14 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
         var copy = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
             .FirstOrDefaultAsync(c => c.Id == model.PhysicalCopyId)
             ?? throw new KeyNotFoundException($"PhysicalCopy {model.PhysicalCopyId} not found.");
+
+        if (copy.State != PhysicalCopyState.Available)
+            throw new DomainException($"PhysicalCopy {model.PhysicalCopyId} is not available for borrowing (current state: {copy.State}).");
+
+        var userExists = await unitOfWork.GetUserManager().FindByIdAsync(model.UserId.ToString()) is not null;
+        if (!userExists)
+            throw new KeyNotFoundException($"User {model.UserId} not found.");
+
         copy.State = PhysicalCopyState.Borrowed;
         await unitOfWork.GetRepository<PhysicalCopyEntity>().UpdateAsync(copy);
 
@@ -79,6 +88,9 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
             .Include(b => b.PhysicalCopy)
             .FirstOrDefaultAsync(b => b.Id == borrowId)
             ?? throw new KeyNotFoundException($"Borrow {borrowId} not found.");
+
+        if (entity.BorrowState != BorrowState.Active)
+            throw new DomainException($"Borrow {borrowId} cannot be returned because it is already in state '{entity.BorrowState}'.");
 
         entity.BorrowState = BorrowState.Returned;
         entity.ReturnState = model.ReturnState;

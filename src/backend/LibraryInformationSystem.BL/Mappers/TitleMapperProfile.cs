@@ -26,10 +26,6 @@ public class TitleMapperProfile : IRegister
             .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count)
             .Ignore(dest => dest.AvailableCopies); // computed in facade
         
-        // All scalar fields match by convention; Authors and Id are set manually in the facade.
-        config.NewConfig<BookCreateModel, BookEntity>();
-        config.NewConfig<MagazineCreateModel, MagazineEntity>();
-
         // CoverImageId is only applied when present, so it's handled conditionally in the facade.
         config.NewConfig<TitleUpdateModel, TitleEntity>()
             .Ignore(dest => dest.CoverImageId);

@@ -3,6 +3,7 @@ using LibraryInformationSystem.BL.Models.File;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.FileProviders;
 using LibraryInformationSystem.DAL.UnitOfWork;
+using LibraryInformationSystem.DAL.Options;
 using MapsterMapper;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +12,10 @@ namespace LibraryInformationSystem.BL.Facades;
 public class FileFacade(
     IUnitOfWork unitOfWork,
     IMapper mapper,
-    IObjectStorageProvider storageProvider) : IFileFacade
+    IObjectStorageProvider storageProvider,
+    MinioOptions minioOptions) : IFileFacade
 {
-    private const string BucketName = "library";
+    private string BucketName => minioOptions.BucketName;
 
     public async Task<FileDetailModel?> GetByIdAsync(Guid id)
     {

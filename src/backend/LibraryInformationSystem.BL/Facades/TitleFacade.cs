@@ -65,7 +65,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         };
     }
 
-    public async Task<TitleDetailModel> CreateBookAsync(BookCreateModel model)
+    public async Task<TitleDetailModel> CreateAsync(TitleCreateModel model)
     {
         var authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
             .Where(a => model.AuthorIds.Contains(a.Id))
@@ -75,30 +75,36 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         if (missingAuthorIds.Count > 0)
             throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
 
-        var entity = mapper.Map<BookEntity>(model);
-        entity.Id = Guid.NewGuid();
-        entity.Authors = authors;
+        var id = Guid.NewGuid();
+        TitleEntity created = model.Type switch
+        {
+            "Book" => await unitOfWork.GetRepository<BookEntity>().InsertAsync(new BookEntity
+            {
+                Id = id,
+                TitleName = model.TitleName,
+                Genre = model.Genre,
+                PublicationDate = model.PublicationDate,
+                Pages = model.Pages,
+                Description = model.Description,
+                CoverImageId = model.CoverImageId,
+                Isbn = model.Isbn ?? throw new DomainException("Isbn is required for a Book."),
+                Authors = authors,
+            }),
+            "Magazine" => await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(new MagazineEntity
+            {
+                Id = id,
+                TitleName = model.TitleName,
+                Genre = model.Genre,
+                PublicationDate = model.PublicationDate,
+                Pages = model.Pages,
+                Description = model.Description,
+                CoverImageId = model.CoverImageId,
+                Issn = model.Issn ?? throw new DomainException("Issn is required for a Magazine."),
+                Authors = authors,
+            }),
+            _ => throw new DomainException($"Unknown type '{model.Type}'. Valid values are 'Book' and 'Magazine'."),
+        };
 
-        var created = await unitOfWork.GetRepository<BookEntity>().InsertAsync(entity);
-        await unitOfWork.CommitAsync();
-        return mapper.Map<TitleDetailModel>(created);
-    }
-
-    public async Task<TitleDetailModel> CreateMagazineAsync(MagazineCreateModel model)
-    {
-        var authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
-            .Where(a => model.AuthorIds.Contains(a.Id))
-            .ToListAsync();
-
-        var missingAuthorIds = model.AuthorIds.Except(authors.Select(a => a.Id)).ToList();
-        if (missingAuthorIds.Count > 0)
-            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
-
-        var entity = mapper.Map<MagazineEntity>(model);
-        entity.Id = Guid.NewGuid();
-        entity.Authors = authors;
-
-        var created = await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(entity);
         await unitOfWork.CommitAsync();
         return mapper.Map<TitleDetailModel>(created);
     }

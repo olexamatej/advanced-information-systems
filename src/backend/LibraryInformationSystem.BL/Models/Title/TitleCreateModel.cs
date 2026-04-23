@@ -3,9 +3,9 @@ using LibraryInformationSystem.Common.Enums;
 
 namespace LibraryInformationSystem.BL.Models.Title;
 
-public record BookCreateModel
+public record TitleCreateModel
 {
-    [Required, MaxLength(200)]
+    [MaxLength(200)]
     public required string TitleName { get; set; }
 
     public Genre Genre { get; set; }
@@ -20,8 +20,13 @@ public record BookCreateModel
 
     public Guid? CoverImageId { get; set; }
 
-    [Required, MaxLength(13)]
-    public required string Isbn { get; set; }
+    public required string Type { get; set; }
+
+    [MaxLength(17)]
+    public string? Isbn { get; set; }
+
+    [MaxLength(13)]
+    public string? Issn { get; set; }
 
     public ICollection<Guid> AuthorIds { get; set; } = [];
 }

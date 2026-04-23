@@ -1,10 +1,15 @@
 "use client";
 
 import { Calendar, FileText, User } from "lucide-react";
-import { Title } from "@/lib/mockData";
+
+interface TitleLike {
+  authors: Array<{ name: string; surname: string }>;
+  publicationDate: string;
+  pages: number;
+}
 
 interface TitleMetaProps {
-  title: Title;
+  title: TitleLike;
   showPages?: boolean;
   showDate?: boolean;
   showAuthors?: boolean;

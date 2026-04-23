@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { mockAuthors, Genre } from "@/lib/mockData";
-import { Settings, ArrowLeft, Shield, Database, Users, BookOpen, Save, CheckCircle, Download, Upload, Clock, Plus, Trash2, Edit, X, Lock, Mail, Bell } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Settings, Shield, Database, Users, BookOpen, Save, CheckCircle, Download, Upload, Clock, Plus, Trash2, Edit, Bell, Lock, Mail } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { ModalForm } from "@/components/ui/Modal";
 import SectionHeader from "@/components/ui/SectionHeader";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { AuthorList } from "@/lib/api/types";
 
 interface SystemSettings {
   libraryName: string;
@@ -19,9 +20,9 @@ interface SystemSettings {
 }
 
 export default function SystemSettingsPage() {
-  const [authors, setAuthors] = useState(mockAuthors);
+  const [authors, setAuthors] = useState<AuthorList[]>([]);
   const [isAuthorModalOpen, setIsAuthorModalOpen] = useState(false);
-  const [selectedAuthor, setSelectedAuthor] = useState<{ id: number; name: string; surname: string } | null>(null);
+  const [selectedAuthor, setSelectedAuthor] = useState<AuthorList | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [settings, setSettings] = useState<SystemSettings>({
     libraryName: "Liblexa",
@@ -33,6 +34,13 @@ export default function SystemSettingsPage() {
     autoBanThreshold: 50.0,
   });
 
+  useEffect(() => {
+    api
+      .get<AuthorList[]>(apiEndpoints.authors.list)
+      .then(setAuthors)
+      .catch(() => {});
+  }, []);
+
   const handleSave = () => {
     setSaveStatus("saving");
     setTimeout(() => {
@@ -41,13 +49,29 @@ export default function SystemSettingsPage() {
     }, 800);
   };
 
-  const handleSaveAuthor = (name: string, surname: string) => {
-    if (selectedAuthor) {
-      setAuthors(authors.map((a) => (a.id === selectedAuthor.id ? { ...a, name, surname } : a)));
-    } else {
-      setAuthors([...authors, { id: Math.max(...authors.map((a) => a.id), 0) + 1, name, surname }]);
+  const handleSaveAuthor = async (name: string, surname: string) => {
+    try {
+      if (selectedAuthor) {
+        const updated = await api.put<AuthorList>(apiEndpoints.authors.update(selectedAuthor.id), { name, surname });
+        setAuthors((prev) => prev.map((a) => (a.id === selectedAuthor.id ? updated : a)));
+      } else {
+        const created = await api.post<AuthorList>(apiEndpoints.authors.create, { name, surname });
+        setAuthors((prev) => [...prev, created]);
+      }
+    } catch {
+      // silently fail
     }
     setSelectedAuthor(null);
+    setIsAuthorModalOpen(false);
+  };
+
+  const handleDeleteAuthor = async (authorId: string) => {
+    try {
+      await api.delete(apiEndpoints.authors.remove(authorId));
+      setAuthors((prev) => prev.filter((a) => a.id !== authorId));
+    } catch {
+      // silently fail
+    }
   };
 
   return (
@@ -146,7 +170,7 @@ export default function SystemSettingsPage() {
                     <span className="text-sm text-[#2D3A31]">{author.name} {author.surname}</span>
                     <div className="flex items-center gap-1">
                       <button onClick={() => { setSelectedAuthor(author); setIsAuthorModalOpen(true); }} className="p-1.5 text-[#8C9A84] hover:bg-[#8C9A84]/10 rounded-full transition-colors"><Edit className="w-4 h-4" strokeWidth={1.5} /></button>
-                      <button onClick={() => setAuthors(authors.filter((a) => a.id !== author.id))} className="p-1.5 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"><Trash2 className="w-4 h-4" strokeWidth={1.5} /></button>
+                      <button onClick={() => handleDeleteAuthor(author.id)} className="p-1.5 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"><Trash2 className="w-4 h-4" strokeWidth={1.5} /></button>
                     </div>
                   </div>
                 ))}
@@ -178,15 +202,27 @@ export default function SystemSettingsPage() {
         </div>
       </div>
 
-      <AuthorModal isOpen={isAuthorModalOpen} onClose={() => setIsAuthorModalOpen(false)} onSave={handleSaveAuthor} author={selectedAuthor} />
+      <AuthorModal
+        isOpen={isAuthorModalOpen}
+        onClose={() => { setIsAuthorModalOpen(false); setSelectedAuthor(null); }}
+        onSave={handleSaveAuthor}
+        author={selectedAuthor}
+      />
     </main>
   );
 }
 
-function AuthorModal({ isOpen, onClose, onSave, author }: { isOpen: boolean; onClose: () => void; onSave: (name: string, surname: string) => void; author: { id: number; name: string; surname: string } | null }) {
-  const [name, setName] = useState(author?.name || "");
-  const [surname, setSurname] = useState(author?.surname || "");
+function AuthorModal({ isOpen, onClose, onSave, author }: { isOpen: boolean; onClose: () => void; onSave: (name: string, surname: string) => void; author: AuthorList | null }) {
+  const [name, setName] = useState(author?.name ?? "");
+  const [surname, setSurname] = useState(author?.surname ?? "");
+
+  useEffect(() => {
+    setName(author?.name ?? "");
+    setSurname(author?.surname ?? "");
+  }, [author]);
+
   if (!isOpen) return null;
+
   return (
     <ModalForm isOpen={isOpen} onClose={onClose} title={author ? "Edit Author" : "Add Author"} onSubmit={(e) => { e.preventDefault(); onSave(name, surname); }} submitLabel={author ? "Save Changes" : "Add Author"}>
       <input type="text" placeholder="First Name" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />

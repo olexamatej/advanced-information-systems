@@ -1,10 +1,9 @@
 "use client";
 
 import { getGenreGradient } from "@/lib/theme";
-import { Genre } from "@/lib/mockData";
 
 interface TitleThumbnailProps {
-  genre: Genre;
+  genre: string;
   type: "book" | "magazine";
   size?: "sm" | "md" | "lg";
   showEmoji?: boolean;

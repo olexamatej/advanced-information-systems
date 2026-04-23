@@ -2,6 +2,7 @@ using LibraryInformationSystem.DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace LibraryInformationSystem.DAL;
 
@@ -15,6 +16,7 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
     public DbSet<ReservationEntity> Reservations => Set<ReservationEntity>();
     public DbSet<BorrowEntity> Borrows => Set<BorrowEntity>();
     public DbSet<FineEntity> Fines => Set<FineEntity>();
+    public DbSet<FileEntity> Files => Set<FileEntity>();
 
     public LibraryDbContext(DbContextOptions<LibraryDbContext> options)
         : base(options)
@@ -58,12 +60,12 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
             .HasForeignKey(r => r.UserId)
             .OnDelete(DeleteBehavior.Restrict);
         
-        // CoverImage -> TitleEntity (one-to-many) 
+        // CoverImage -> TitleEntity (one-to-many)
         modelBuilder.Entity<TitleEntity>()
             .HasOne(t=>t.CoverImage)
             .WithMany()
             .HasForeignKey(t=>t.CoverImageId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.SetNull);
 
         // PhysicalCopy -> Borrow (one-to-many)
         modelBuilder.Entity<BorrowEntity>()
@@ -106,5 +108,22 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
             .WithMany(b => b.Fines)
             .HasForeignKey(f => f.BorrowId)
             .OnDelete(DeleteBehavior.Cascade);
+    }
+    
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
+        builder
+            .Properties<DateTime>()
+            .HaveConversion<UtcDateTimeConverter>();
+    }
+    
+    class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+    {
+        public UtcDateTimeConverter()
+            : base(
+                v => v.ToUniversalTime(),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+        {
+        }
     }
 }

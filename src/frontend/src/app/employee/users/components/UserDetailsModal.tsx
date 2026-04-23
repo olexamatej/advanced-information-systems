@@ -9,14 +9,14 @@ interface UserDetailsModalProps {
   onClose: () => void;
   user: UserWithStats | null;
   borrows: BorrowWithDetails[];
-  onReturnBook: (borrowId: number) => void;
+  onReturnBook: (borrowId: string) => void;
 }
 
 export function UserDetailsModal({ isOpen, onClose, user, borrows, onReturnBook }: UserDetailsModalProps) {
   if (!user) return null;
 
-  const activeBorrows = borrows.filter((b) => b.borrowState === "Active");
-  const borrowHistory = borrows.filter((b) => b.borrowState !== "Active");
+  const activeBorrows = borrows.filter((b) => b.borrowState === "Active" || b.borrowState === "Overdue");
+  const borrowHistory = borrows.filter((b) => b.borrowState === "Returned" || b.borrowState === "Lost");
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="User Details" size="lg">

@@ -1,5 +1,5 @@
-
 using LibraryInformationSystem.DAL.Entities;
+using LibraryInformationSystem.DAL.Migrators;
 using LibraryInformationSystem.DAL.Options;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -14,8 +14,10 @@ public class DALInstaller
     {
         var builder = serviceCollection.AddIdentityCore<UserEntity>(o =>
             {
-                o.Stores.MaxLengthForKeys = 128;
                 o.SignIn.RequireConfirmedAccount = false;
+                o.Lockout.AllowedForNewUsers = true;
+                o.Lockout.MaxFailedAccessAttempts = 5;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<LibraryDbContext>()
             .AddRoles<RoleEntity>()
@@ -23,6 +25,7 @@ public class DALInstaller
             .AddSignInManager<SignInManager<UserEntity>>();
         
         serviceCollection.AddDbContext<LibraryDbContext>(dalOptions.DbContextOptionsBuilder);
+        serviceCollection.AddScoped<IDbMigrator, DbMigrator>();
         
         serviceCollection.AddScoped<IUserStore<UserEntity>>(provider =>
         {

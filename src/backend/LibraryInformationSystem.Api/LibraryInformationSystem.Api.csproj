@@ -7,8 +7,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.5" />
-    <PackageReference Include="MySqlConnector" Version="2.5.0" />
+    <PackageReference Include="Mapster.DependencyInjection" Version="10.0.7" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.6" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
+    <PackageReference Include="Scalar.AspNetCore" Version="2.14.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LibraryInformationSystem.BL\LibraryInformationSystem.BL.csproj" />
+    <ProjectReference Include="..\LibraryInformationSystem.DAL\LibraryInformationSystem.DAL.csproj" />
+    <ProjectReference Include="..\LibraryInformationSystem.DAL.Seeds\LibraryInformationSystem.DAL.Seeds.csproj" />
+    <ProjectReference Include="..\LibraryInformationSystem.Infrastructure\LibraryInformationSystem.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

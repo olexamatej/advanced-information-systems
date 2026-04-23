@@ -1,10 +1,9 @@
 "use client";
 
-import { Genre } from "@/lib/mockData";
 import { getGenreStyle } from "@/lib/theme";
 
 interface GenreBadgeProps {
-  genre: Genre;
+  genre: string;
   className?: string;
 }
 

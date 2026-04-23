@@ -1,9 +1,7 @@
-import { Title, Book, Magazine, PhysicalCopy } from "@/lib/mockData";
+import type { TitleList } from "@/lib/api/types";
 
-export interface TitleWithStats extends Title {
-  type: "book" | "magazine";
-  totalCopies: number;
-  availableCopies: number;
+export interface TitleWithStats extends TitleList {
+  description?: string | null;
   avgRating: number;
   reviewCount: number;
   activeBorrows: number;

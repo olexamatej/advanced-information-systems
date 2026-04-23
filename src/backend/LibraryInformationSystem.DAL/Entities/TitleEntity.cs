@@ -13,7 +13,7 @@ public class TitleEntity : IEntity
     public Genre Genre { get; set; }
     public string? Description { get; set; }
     
-    public Guid CoverImageId { get; set; }
+    public Guid? CoverImageId { get; set; }
     public FileEntity? CoverImage { get; set; }
 
     public ICollection<AuthorEntity> Authors { get; set; } = [];
@@ -25,6 +25,6 @@ public class TitleEntityMapperProfile : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<TitleEntity, TitleEntity>();
+        config.NewConfig<TitleEntity, TitleEntity>().MaxDepth(1);
     }
 }

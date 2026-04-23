@@ -17,7 +17,7 @@ namespace LibraryInformationSystem.DAL.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.5")
+                .HasAnnotation("ProductVersion", "10.0.6")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -99,6 +99,40 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.ToTable("Borrows");
                 });
 
+            modelBuilder.Entity("LibraryInformationSystem.DAL.Entities.FileEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UploadDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("Url")
+                        .IsUnique();
+
+                    b.ToTable("Files");
+                });
+
             modelBuilder.Entity("LibraryInformationSystem.DAL.Entities.FineEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -120,7 +154,7 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.Property<bool>("Paid")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime>("PayDate")
+                    b.Property<DateTime?>("PayDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("UserId")
@@ -220,8 +254,8 @@ namespace LibraryInformationSystem.DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("CoverImage")
-                        .HasColumnType("text");
+                    b.Property<Guid?>("CoverImageId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
@@ -245,6 +279,8 @@ namespace LibraryInformationSystem.DAL.Migrations
                         .HasColumnType("character varying(8)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CoverImageId");
 
                     b.ToTable("Titles");
 
@@ -281,7 +317,8 @@ namespace LibraryInformationSystem.DAL.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
@@ -305,7 +342,8 @@ namespace LibraryInformationSystem.DAL.Migrations
 
                     b.Property<string>("Surname")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
@@ -503,6 +541,15 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("LibraryInformationSystem.DAL.Entities.FileEntity", b =>
+                {
+                    b.HasOne("LibraryInformationSystem.DAL.Entities.UserEntity", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId");
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("LibraryInformationSystem.DAL.Entities.FineEntity", b =>
                 {
                     b.HasOne("LibraryInformationSystem.DAL.Entities.BorrowEntity", "Borrow")
@@ -550,6 +597,16 @@ namespace LibraryInformationSystem.DAL.Migrations
                     b.Navigation("Title");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LibraryInformationSystem.DAL.Entities.TitleEntity", b =>
+                {
+                    b.HasOne("LibraryInformationSystem.DAL.Entities.FileEntity", "CoverImage")
+                        .WithMany()
+                        .HasForeignKey("CoverImageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CoverImage");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

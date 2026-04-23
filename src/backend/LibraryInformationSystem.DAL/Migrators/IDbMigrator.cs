@@ -1,5 +1,6 @@
 namespace LibraryInformationSystem.DAL.Migrators;
 
-internal interface IDbMigrator
+public interface IDbMigrator
 {
+    Task Migrate();
 }

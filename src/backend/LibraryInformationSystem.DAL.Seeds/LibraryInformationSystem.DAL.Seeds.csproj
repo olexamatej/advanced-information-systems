@@ -10,4 +10,9 @@
       <ProjectReference Include="..\LibraryInformationSystem.DAL\LibraryInformationSystem.DAL.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <PackageReference Include="Mapster.DependencyInjection" Version="10.0.7" />
+      <PackageReference Include="Microsoft.AspNetCore.Identity" Version="2.3.9" />
+    </ItemGroup>
+
 </Project>

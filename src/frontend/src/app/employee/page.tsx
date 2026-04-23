@@ -1,15 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import {
-  mockBorrows,
-  mockPhysicalCopies,
-  Borrow,
-  BorrowState,
-  PhysicalCopyState,
-  getTitleById,
-  getUserById,
-} from "@/lib/mockData";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { BookOpen, Plus, Library, AlertCircle, CheckCircle } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
@@ -20,9 +11,14 @@ import { BorrowWithDetails } from "./components/types";
 import { NewBorrowModal } from "./components/NewBorrowModal";
 import { ReturnModal } from "./components/ReturnModal";
 import { BorrowRow } from "./components/BorrowRow";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { BorrowList, BorrowDetail } from "@/lib/api/types";
+import type { ReturnState } from "@/lib/api/endpoints";
 
 export default function EmployeePage() {
-  const [borrows, setBorrows] = useState<Borrow[]>(mockBorrows);
+  const [borrows, setBorrows] = useState<BorrowDetail[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
@@ -30,64 +26,75 @@ export default function EmployeePage() {
   const [returnBorrow, setReturnBorrow] = useState<BorrowWithDetails | null>(null);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
 
-  const borrowsWithDetails: BorrowWithDetails[] = useMemo(() => {
-    return borrows.map((borrow) => {
-      const user = getUserById(borrow.userId);
-      const copy = mockPhysicalCopies.find((c) => c.evidenceIdentifier === borrow.copyEvidenceIdentifier);
-      const title = copy ? getTitleById(copy.titleId) : null;
+  const loadBorrows = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await api.get<BorrowList[]>(apiEndpoints.borrows.list());
+      const details = await Promise.all(
+        list.map((b) => api.get<BorrowDetail>(apiEndpoints.borrows.detail(b.id)))
+      );
+      setBorrows(details);
+    } catch {
+      // silently fail; borrows stays empty
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-      return {
-        ...borrow,
-        userName: user ? `${user.name} ${user.surname}` : "Unknown User",
-        userEmail: user?.email || "",
-        titleName: title?.title || "Unknown Title",
-        copyId: borrow.copyEvidenceIdentifier.slice(-8),
-      };
-    });
-  }, [borrows]);
+  useEffect(() => {
+    loadBorrows();
+  }, [loadBorrows]);
 
   const filteredBorrows = useMemo(() => {
-    return borrowsWithDetails.filter((borrow) => {
+    return borrows.filter((borrow) => {
+      const titleName = borrow.physicalCopy?.titleName ?? "";
+      const userName = borrow.user ? `${borrow.user.name} ${borrow.user.surname}` : "";
+      const copyId = borrow.physicalCopy?.evidenceIdentifier ?? "";
+
       const matchesSearch =
         searchQuery === "" ||
-        borrow.titleName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        borrow.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        borrow.copyId.toLowerCase().includes(searchQuery.toLowerCase());
+        titleName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        copyId.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesStatus = statusFilter === "All" || borrow.borrowState === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [borrowsWithDetails, searchQuery, statusFilter]);
+  }, [borrows, searchQuery, statusFilter]);
 
   const stats = useMemo(() => {
-    const active = borrows.filter((b) => b.borrowState === BorrowState.ACTIVE).length;
-    const overdue = borrows.filter(
-      (b) => b.borrowState === BorrowState.ACTIVE && new Date(b.dueDate) < new Date()
-    ).length;
-    const returned = borrows.filter((b) => b.borrowState === BorrowState.RETURNED).length;
+    const active = borrows.filter((b) => b.borrowState === "Active").length;
+    const overdue = borrows.filter((b) => b.borrowState === "Overdue").length;
+    const returned = borrows.filter((b) => b.borrowState === "Returned").length;
     return { active, overdue, returned, total: borrows.length };
   }, [borrows]);
 
-  const handleNewBorrow = (userId: number, copyId: string, dueDate: string) => {
-    const newBorrow: Borrow = {
-      id: Math.max(...borrows.map((b) => b.id), 0) + 1,
-      userId,
-      copyEvidenceIdentifier: copyId,
-      borrowTimeStamp: new Date().toISOString(),
-      borrowState: BorrowState.ACTIVE,
-      returnState: null,
-      dueDate,
-    };
-    setBorrows([newBorrow, ...borrows]);
+  const handleNewBorrow = async (userId: string, physicalCopyId: string, dueDate: string) => {
+    try {
+      const created = await api.post<BorrowDetail>(apiEndpoints.borrows.create, {
+        userId,
+        physicalCopyId,
+        dueDate,
+      });
+      setBorrows((prev) => [created, ...prev]);
+    } catch {
+      // error handled silently; modal stays open
+    }
   };
 
-  const handleReturn = (borrowId: number, returnState: PhysicalCopyState) => {
-    setBorrows(
-      borrows.map((b) =>
-        b.id === borrowId ? { ...b, borrowState: BorrowState.RETURNED, returnState } : b
-      )
-    );
+  const handleReturn = async (borrowId: string, returnState: ReturnState) => {
+    try {
+      const updated = await api.post<BorrowDetail>(
+        apiEndpoints.borrows.returnBorrow(borrowId),
+        { returnState }
+      );
+      setBorrows((prev) => prev.map((b) => (b.id === borrowId ? updated : b)));
+    } catch {
+      // error handled silently
+    }
+    setIsReturnOpen(false);
+    setReturnBorrow(null);
   };
 
   const openReturnModal = (borrow: BorrowWithDetails) => {
@@ -141,16 +148,20 @@ export default function EmployeePage() {
             onChange={setStatusFilter}
             options={[
               { label: "All Status", value: "All" },
-              { label: "Active", value: BorrowState.ACTIVE },
-              { label: "Returned", value: BorrowState.RETURNED },
-              { label: "Overdue", value: BorrowState.OVERDUE },
+              { label: "Active", value: "Active" },
+              { label: "Returned", value: "Returned" },
+              { label: "Overdue", value: "Overdue" },
+              { label: "Lost", value: "Lost" },
             ]}
           />
         </FilterToolbar>
 
-        <SectionHeader title={`Borrow Records (${filteredBorrows.length})`} icon={BookOpen} />
+        <SectionHeader
+          title={loading ? "Loading…" : `Borrow Records (${filteredBorrows.length})`}
+          icon={BookOpen}
+        />
 
-        {filteredBorrows.length === 0 ? (
+        {!loading && filteredBorrows.length === 0 ? (
           <EmptyState
             icon={BookOpen}
             title="No borrow records found"
@@ -173,7 +184,11 @@ export default function EmployeePage() {
         )}
       </div>
 
-      <NewBorrowModal isOpen={isNewBorrowOpen} onClose={() => setIsNewBorrowOpen(false)} onSubmit={handleNewBorrow} />
+      <NewBorrowModal
+        isOpen={isNewBorrowOpen}
+        onClose={() => setIsNewBorrowOpen(false)}
+        onSubmit={handleNewBorrow}
+      />
 
       <ReturnModal
         isOpen={isReturnOpen}

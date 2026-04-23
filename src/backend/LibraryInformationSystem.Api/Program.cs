@@ -35,7 +35,7 @@ var dalOptions = new DALOptions
 {
     ConnectionString = connectionString,
     DbContextOptionsBuilder = options => options.UseNpgsql(connectionString),
-    SeedData = false,
+    SeedData = true,
 };
 builder.Services.AddSingleton(dalOptions);
 builder.Services.AddInstaller<DALInstaller>(dalOptions);
@@ -54,6 +54,10 @@ var s3Credentials = new Amazon.Runtime.BasicAWSCredentials(
     builder.Configuration["Minio:SecretKey"] ?? "minioadmin");
 builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(s3Credentials, s3Config));
 builder.Services.AddSingleton<IObjectStorageProvider, S3ObjectStorageProvider>();
+builder.Services.AddSingleton(new MinioOptions
+{
+    BucketName = builder.Configuration["Minio:BucketName"] ?? "library",
+});
 builder.Services.AddScoped<LibraryInformationSystem.Infrastructure.Services.Interfaces.IAuthenticationService, 
     LibraryInformationSystem.Infrastructure.Services.AuthenticationService>();
 

@@ -22,18 +22,13 @@ public class TitlesController(ITitleFacade facade, IPhysicalCopyFacade copyFacad
         var model = await facade.GetByIdAsync(id);
         return model is null ? NotFound() : Ok(model);
     }
+    
+    
 
-    [HttpPost("books")]
-    public async Task<IActionResult> CreateBook([FromBody] BookCreateModel model)
+    [HttpPost]
+    public async Task<ActionResult<TitleDetailModel>> Create([FromBody] TitleCreateModel model)
     {
-        var created = await facade.CreateBookAsync(model);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
-    }
-
-    [HttpPost("magazines")]
-    public async Task<IActionResult> CreateMagazine([FromBody] MagazineCreateModel model)
-    {
-        var created = await facade.CreateMagazineAsync(model);
+        var created = await facade.CreateAsync(model);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 

@@ -1,77 +1,141 @@
 "use client";
 
-import { useState } from "react";
-import { User, Book, Calendar } from "lucide-react";
+import { useState, useEffect } from "react";
 import { ModalForm } from "@/components/ui/Modal";
-import { Genre, mockAuthors, Book as BookType, Magazine } from "@/lib/mockData";
+import { api, ApiError } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { TitleList, AuthorList } from "@/lib/api/types";
+import type { Genre } from "@/lib/api/endpoints";
 import { TitleWithStats } from "./types";
+
+const GENRES: Genre[] = [
+  "Fiction", "NonFiction", "Science", "History", "Biography",
+  "Fantasy", "Romance", "Thriller", "Horror", "Poetry",
+];
+
+interface BookSaveData {
+  type: "Book" | "Magazine";
+  titleName: string;
+  description: string;
+  publicationDate: string;
+  pages: number;
+  genre: Genre;
+  isbn: string | null;
+  issn: string | null;
+  authorIds: string[];
+}
 
 interface BookModalProps {
   isOpen: boolean;
   onClose: () => void;
   book: TitleWithStats | null;
-  onSave: (bookData: Partial<BookType | Magazine>) => void;
+  onSaved: (title: TitleList) => void;
 }
 
-export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
-  const [formData, setFormData] = useState({
-    type: "book" as "book" | "magazine",
-    title: "",
+export function BookModal({ isOpen, onClose, book, onSaved }: BookModalProps) {
+  const [authors, setAuthors] = useState<AuthorList[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const defaultForm = (): BookSaveData => ({
+    type: "Book",
+    titleName: "",
     description: "",
     publicationDate: "",
     pages: 0,
-    genre: Genre.FICTION,
-    isbn: "",
-    issn: "",
-    authorIds: [] as number[],
+    genre: "Fiction",
+    isbn: null,
+    issn: null,
+    authorIds: [],
   });
 
-  const isEditing = !!book;
+  const [formData, setFormData] = useState<BookSaveData>(defaultForm);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const baseData = {
-      title: formData.title,
-      description: formData.description,
-      publicationDate: formData.publicationDate,
-      pages: formData.pages,
-      genre: formData.genre,
-      coverImage: "/covers/default.jpg",
-      authors: mockAuthors.filter((a) => formData.authorIds.includes(a.id)),
-    };
-
-    if (formData.type === "book") {
-      onSave({ ...baseData, type: "book", isbn: formData.isbn } as BookType);
-    } else {
-      onSave({ ...baseData, type: "magazine", issn: formData.issn } as Magazine);
+  useEffect(() => {
+    if (isOpen) {
+      api.get<AuthorList[]>(apiEndpoints.authors.list).then(setAuthors).catch(() => {});
+      if (book) {
+        setFormData({
+          type: book.type,
+          titleName: book.titleName,
+          description: book.description ?? "",
+          publicationDate: book.publicationDate,
+          pages: book.pages,
+          genre: book.genre as Genre,
+          isbn: book.isbn,
+          issn: book.issn,
+          authorIds: book.authors.map((a) => a.id),
+        });
+      } else {
+        setFormData(defaultForm());
+      }
+      setError(null);
     }
-    onClose();
+  }, [isOpen, book]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      let result: TitleList;
+      if (book) {
+        result = await api.put<TitleList>(apiEndpoints.inventory.title(book.id), formData);
+      } else {
+        result = await api.post<TitleList>(apiEndpoints.inventory.createTitle, formData);
+      }
+      onSaved(result);
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.errors[0] ?? "Failed to save.");
+      } else {
+        setError("An unexpected error occurred.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleAuthor = (authorId: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      authorIds: prev.authorIds.includes(authorId)
+        ? prev.authorIds.filter((id) => id !== authorId)
+        : [...prev.authorIds, authorId],
+    }));
   };
 
   return (
     <ModalForm
       isOpen={isOpen}
       onClose={onClose}
-      title={isEditing ? "Edit Book" : "Add New Book"}
+      title={book ? "Edit Title" : "Add New Title"}
       onSubmit={handleSubmit}
-      submitLabel={isEditing ? "Save Changes" : "Add Book"}
+      submitLabel={submitting ? "Saving…" : book ? "Save Changes" : "Add Title"}
       size="lg"
     >
+      {error && (
+        <div className="px-4 py-3 rounded-xl bg-[#C27B66]/10 text-[#C27B66] text-sm">
+          {error}
+        </div>
+      )}
+
       <div>
         <label className="block text-sm font-medium text-[#2D3A31] mb-2">Type</label>
         <div className="flex gap-3">
-          {["book", "magazine"].map((t) => (
+          {(["Book", "Magazine"] as const).map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setFormData({ ...formData, type: t as "book" | "magazine" })}
+              onClick={() => setFormData((prev) => ({ ...prev, type: t }))}
               className={`flex-1 py-3 px-4 rounded-xl border text-sm font-medium transition-all ${
                 formData.type === t
                   ? "bg-[#2D3A31] border-[#2D3A31] text-white"
                   : "border-[#E6E2DA] text-[#2D3A31] hover:bg-[#F9F8F4]"
               }`}
             >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {t}
             </button>
           ))}
         </div>
@@ -81,9 +145,9 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
         <label className="block text-sm font-medium text-[#2D3A31] mb-2">Title</label>
         <input
           type="text"
-          value={formData.title}
-          onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-          placeholder="Enter title"
+          value={formData.titleName}
+          onChange={(e) => setFormData((prev) => ({ ...prev, titleName: e.target.value }))}
+          placeholder="Enter title name"
           className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
           required
         />
@@ -93,11 +157,10 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
         <label className="block text-sm font-medium text-[#2D3A31] mb-2">Description</label>
         <textarea
           value={formData.description}
-          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
           placeholder="Enter description"
           rows={3}
           className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all resize-none"
-          required
         />
       </div>
 
@@ -106,13 +169,11 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
           <label className="block text-sm font-medium text-[#2D3A31] mb-2">Genre</label>
           <select
             value={formData.genre}
-            onChange={(e) => setFormData({ ...formData, genre: e.target.value as Genre })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, genre: e.target.value as Genre }))}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
             required
           >
-            {Object.values(Genre).map((genre) => (
-              <option key={genre} value={genre}>{genre}</option>
-            ))}
+            {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         </div>
         <div>
@@ -120,7 +181,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
           <input
             type="number"
             value={formData.pages}
-            onChange={(e) => setFormData({ ...formData, pages: parseInt(e.target.value) })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, pages: parseInt(e.target.value) || 0 }))}
             min={1}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
             required
@@ -134,24 +195,26 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
           <input
             type="date"
             value={formData.publicationDate}
-            onChange={(e) => setFormData({ ...formData, publicationDate: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, publicationDate: e.target.value }))}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
             required
           />
         </div>
         <div>
           <label className="block text-sm font-medium text-[#2D3A31] mb-2">
-            {formData.type === "book" ? "ISBN" : "ISSN"}
+            {formData.type === "Book" ? "ISBN" : "ISSN"}
           </label>
           <input
             type="text"
-            value={formData.type === "book" ? formData.isbn : formData.issn}
+            value={formData.type === "Book" ? (formData.isbn ?? "") : (formData.issn ?? "")}
             onChange={(e) =>
-              setFormData({ ...formData, [formData.type === "book" ? "isbn" : "issn"]: e.target.value })
+              setFormData((prev) => ({
+                ...prev,
+                [formData.type === "Book" ? "isbn" : "issn"]: e.target.value || null,
+              }))
             }
-            placeholder={formData.type === "book" ? "978-..." : "XXXX-XXXX"}
+            placeholder={formData.type === "Book" ? "978-…" : "XXXX-XXXX"}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
-            required
           />
         </div>
       </div>
@@ -159,16 +222,14 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
       <div>
         <label className="block text-sm font-medium text-[#2D3A31] mb-2">Authors</label>
         <div className="flex flex-wrap gap-2 p-3 border border-[#E6E2DA] rounded-xl max-h-32 overflow-y-auto">
-          {mockAuthors.map((author) => (
+          {authors.length === 0 && (
+            <span className="text-sm text-[#A89F91]">Loading authors…</span>
+          )}
+          {authors.map((author) => (
             <button
               key={author.id}
               type="button"
-              onClick={() => {
-                const newIds = formData.authorIds.includes(author.id)
-                  ? formData.authorIds.filter((id) => id !== author.id)
-                  : [...formData.authorIds, author.id];
-                setFormData({ ...formData, authorIds: newIds });
-              }}
+              onClick={() => toggleAuthor(author.id)}
               className={`px-3 py-1.5 rounded-full text-sm transition-all ${
                 formData.authorIds.includes(author.id)
                   ? "bg-[#2D3A31] text-white"

@@ -21,14 +21,14 @@ export function BookCard({ book, onEdit, onManageCopies, onDelete }: BookCardPro
     <div className="group bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-300">
       <div className="flex flex-col sm:flex-row">
         <div className={`w-full sm:w-32 h-32 sm:h-auto bg-gradient-to-br ${genreStyle.gradient} flex items-center justify-center flex-shrink-0`}>
-          <span className="text-5xl opacity-50">{"isbn" in book ? "📚" : "📰"}</span>
+          <span className="text-5xl opacity-50">{book.type === "Book" ? "📚" : "📰"}</span>
         </div>
 
         <div className="flex-1 p-5">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <TypeBadge type={book.type} />
+                <TypeBadge type={book.type.toLowerCase() as "book" | "magazine"} />
                 <GenreBadge genre={book.genre} />
                 {isAvailable ? (
                   <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Available</span>
@@ -38,14 +38,14 @@ export function BookCard({ book, onEdit, onManageCopies, onDelete }: BookCardPro
               </div>
 
               <h3 className="font-[family-name:var(--font-heading)] font-semibold text-[#2D3A31] mb-1 line-clamp-1">
-                {book.title}
+                {book.titleName}
               </h3>
 
               <p className="text-xs text-[#A89F91] mb-3">
                 {book.authors.map((a) => `${a.name} ${a.surname}`).join(", ")}
               </p>
 
-              <p className="text-sm text-[#A89F91] line-clamp-2 mb-3">{book.description}</p>
+              <p className="text-sm text-[#A89F91] line-clamp-2 mb-3">{book.description ?? ""}</p>
 
               <div className="flex flex-wrap items-center gap-4 text-xs text-[#A89F91]">
                 <span className="flex items-center gap-1">

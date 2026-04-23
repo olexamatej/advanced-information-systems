@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookMarked, Menu, X, User, Briefcase, Shield } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { BookMarked, Menu, X, User, Briefcase, Shield, LogOut } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "@/lib/auth/AuthContext";
 
-const navLinks = [
+const customerNavLinks = [
   { href: "/", label: "Home" },
   { href: "/catalog", label: "Collection" },
   { href: "/account", label: "Account" },
@@ -20,66 +21,60 @@ const employeeNavLinks = [
 
 const adminNavLinks = [
   { href: "/admin", label: "Dashboard" },
-  { href: "/admin/users", label: "User Management" },
+  { href: "/admin/users", label: "Users" },
   { href: "/admin/fees", label: "Fee Override" },
   { href: "/admin/system", label: "System" },
 ];
 
-type ViewMode = "customer" | "employee" | "admin";
-
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout, loading } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>("customer");
+
+  const isAdmin = user?.roles.includes("Admin") ?? false;
+  const isEmployee = user?.roles.includes("Employee") ?? false;
+
+  const getNavLinks = () => {
+    if (isAdmin) return adminNavLinks;
+    if (isEmployee) return employeeNavLinks;
+    return customerNavLinks;
+  };
+
+  const getRoleIcon = () => {
+    if (isAdmin) return <Shield className="w-4 h-4" />;
+    if (isEmployee) return <Briefcase className="w-4 h-4" />;
+    return <User className="w-4 h-4" />;
+  };
+
+  const getRoleLabel = () => {
+    if (isAdmin) return "Admin";
+    if (isEmployee) return "Employee";
+    return "Customer";
+  };
+
+  const getRoleStyle = () => {
+    if (isAdmin) return "bg-[#C27B66]/20 text-[#C27B66]";
+    if (isEmployee) return "bg-[#8C9A84]/20 text-[#2D3A31]";
+    return "bg-[#DCCFC2]/50 text-[#2D3A31]";
+  };
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === href;
     return pathname.startsWith(href);
   };
 
-  const getNavLinks = () => {
-    switch (viewMode) {
-      case "admin":
-        return adminNavLinks;
-      case "employee":
-        return employeeNavLinks;
-      default:
-        return navLinks;
-    }
-  };
-
-  const getViewIcon = () => {
-    switch (viewMode) {
-      case "admin":
-        return <Shield className="w-4 h-4" />;
-      case "employee":
-        return <Briefcase className="w-4 h-4" />;
-      default:
-        return <User className="w-4 h-4" />;
-    }
-  };
-
-  const cycleViewMode = () => {
-    setViewMode((current) => {
-      if (current === "customer") return "employee";
-      if (current === "employee") return "admin";
-      return "customer";
-    });
-  };
-
-  const getViewLabel = () => {
-    return viewMode.charAt(0).toUpperCase() + viewMode.slice(1);
+  const handleLogout = async () => {
+    await logout();
+    router.push("/login");
+    setMobileMenuOpen(false);
   };
 
   return (
     <header className="sticky top-0 z-40 bg-[#F9F8F4]/80 backdrop-blur-md border-b border-[#E6E2DA]">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
-          {/* Logo */}
-          <Link 
-            href="/" 
-            className="flex items-center gap-3 group"
-          >
+          <Link href="/" className="flex items-center gap-3 group">
             <div className="w-10 h-10 rounded-full bg-[#2D3A31] flex items-center justify-center transition-transform duration-500 group-hover:scale-105">
               <BookMarked className="w-5 h-5 text-white" strokeWidth={1.5} />
             </div>
@@ -88,7 +83,6 @@ export default function Header() {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-8">
             {getNavLinks().map((link) => (
               <Link
@@ -108,32 +102,32 @@ export default function Header() {
             ))}
           </nav>
 
-          {/* Desktop CTA */}
           <div className="hidden md:flex items-center gap-4">
-            {/* View Switcher Button */}
-            <button
-              onClick={cycleViewMode}
-              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
-                viewMode === "admin"
-                  ? "bg-[#C27B66]/20 text-[#C27B66] hover:bg-[#C27B66]/30"
-                  : viewMode === "employee"
-                  ? "bg-[#8C9A84]/20 text-[#2D3A31] hover:bg-[#8C9A84]/40"
-                  : "bg-[#DCCFC2]/50 text-[#2D3A31] hover:bg-[#DCCFC2]"
-              }`}
-              title="Click to switch view mode"
-            >
-              {getViewIcon()}
-              <span>{getViewLabel()}</span>
-            </button>
-            <Link
-              href="/login"
-              className="px-6 py-2.5 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#8C9A84] hover:shadow-lg"
-            >
-              Sign In
-            </Link>
+            {!loading && user && (
+              <>
+                <div className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium ${getRoleStyle()}`}>
+                  {getRoleIcon()}
+                  <span className="max-w-[120px] truncate">{user.name} {user.surname}</span>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#A89F91] hover:text-[#2D3A31] hover:border-[#2D3A31] transition-all duration-300"
+                >
+                  <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                  Sign Out
+                </button>
+              </>
+            )}
+            {!loading && !user && (
+              <Link
+                href="/login"
+                className="px-6 py-2.5 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#8C9A84] hover:shadow-lg"
+              >
+                Sign In
+              </Link>
+            )}
           </div>
 
-          {/* Mobile Menu Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden w-10 h-10 flex items-center justify-center rounded-full bg-[#DCCFC2]/50 transition-colors duration-300 hover:bg-[#DCCFC2]"
@@ -148,7 +142,6 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Mobile Menu Overlay */}
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 right-0 bg-[#F9F8F4] border-b border-[#E6E2DA] shadow-lg animate-in slide-in-from-top-2 duration-300">
           <nav className="flex flex-col py-6 px-6 gap-2">
@@ -163,63 +156,33 @@ export default function Header() {
                     : "text-[#2D3A31] hover:bg-[#DCCFC2]/50"
                 }`}
               >
-                {link.label}
+                {link.href === "/" ? "Home" : link.label}
               </Link>
             ))}
-            <div className="mt-4 pt-4 border-t border-[#E6E2DA] flex flex-col gap-2">
-              {/* View Switcher Buttons - Mobile */}
-              <div className="text-sm text-[#A89F91] uppercase tracking-wider px-2 mb-1">
-                Switch View
-              </div>
-              <button
-                onClick={() => {
-                  setViewMode("customer");
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "customer"
-                    ? "bg-[#2D3A31] text-white"
-                    : "bg-[#DCCFC2]/50 text-[#2D3A31]"
-                }`}
-              >
-                <User className="w-4 h-4" />
-                <span>Customer</span>
-              </button>
-              <button
-                onClick={() => {
-                  setViewMode("employee");
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "employee"
-                    ? "bg-[#8C9A84] text-white"
-                    : "bg-[#8C9A84]/20 text-[#2D3A31]"
-                }`}
-              >
-                <Briefcase className="w-4 h-4" />
-                <span>Employee</span>
-              </button>
-              <button
-                onClick={() => {
-                  setViewMode("admin");
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "admin"
-                    ? "bg-[#C27B66] text-white"
-                    : "bg-[#C27B66]/20 text-[#2D3A31]"
-                }`}
-              >
-                <Shield className="w-4 h-4" />
-                <span>Admin</span>
-              </button>
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium mt-2"
-              >
-                Sign In
-              </Link>
+            <div className="mt-4 pt-4 border-t border-[#E6E2DA]">
+              {user ? (
+                <>
+                  <div className={`flex items-center gap-2 px-4 py-3 rounded-2xl mb-2 text-sm font-medium ${getRoleStyle()}`}>
+                    {getRoleIcon()}
+                    <span>{user.name} {user.surname} · {getRoleLabel()}</span>
+                  </div>
+                  <button
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-2 py-3 px-4 rounded-2xl text-[#A89F91] hover:bg-[#DCCFC2]/50 transition-colors"
+                  >
+                    <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                    Sign Out
+                  </button>
+                </>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium"
+                >
+                  Sign In
+                </Link>
+              )}
             </div>
           </nav>
         </div>

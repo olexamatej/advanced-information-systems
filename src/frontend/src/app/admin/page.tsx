@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
-import { mockUsers, mockBorrows, mockFines, mockTitles, mockPhysicalCopies, BorrowState } from "@/lib/mockData";
+import { useState, useEffect } from "react";
 import {
   Shield,
   Users,
@@ -21,38 +20,39 @@ import { StatCard } from "@/components/ui/StatCard";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { QuickActionCard } from "./components/QuickActionCard";
 import { ActivityItem } from "./components/ActivityItem";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { AdminDashboard } from "@/lib/api/types";
+
+const PLACEHOLDER_ACTIVITY = [
+  { type: "user" as const, message: "User management activity", time: "Today", icon: Users },
+  { type: "fee" as const, message: "Fine override activity", time: "Today", icon: DollarSign },
+  { type: "borrow" as const, message: "Borrow/return activity", time: "Today", icon: BookOpen },
+  { type: "system" as const, message: "System backup completed", time: "Yesterday", icon: Settings },
+];
 
 export default function AdminDashboard() {
-  const stats = useMemo(() => {
-    const totalUsers = mockUsers.length;
-    const bannedUsers = mockUsers.filter((u) => u.userBanned).length;
-    const unpaidFines = mockFines.filter((f) => !f.paid);
-    const totalUnpaidAmount = unpaidFines.reduce((sum, f) => sum + f.amount, 0);
-    const activeBorrows = mockBorrows.filter((b) => b.borrowState === BorrowState.ACTIVE).length;
-    const overdueBorrows = mockBorrows.filter(
-      (b) => b.borrowState === BorrowState.ACTIVE && new Date(b.dueDate) < new Date()
-    ).length;
+  const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
+  const [loading, setLoading] = useState(true);
 
-    return {
-      totalUsers,
-      bannedUsers,
-      totalUnpaidAmount,
-      unpaidCount: unpaidFines.length,
-      activeBorrows,
-      overdueBorrows,
-      totalBooks: mockTitles.length,
-      totalCopies: mockPhysicalCopies.length,
-    };
+  useEffect(() => {
+    api
+      .get<AdminDashboard>(apiEndpoints.reports.adminDashboard)
+      .then(setDashboard)
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
-  const recentActivity = [
-    { type: "user" as const, message: "User John Doe was banned", time: "2 hours ago", icon: Users },
-    { type: "fee" as const, message: "Fine of $15.00 was waived for Alice Smith", time: "4 hours ago", icon: DollarSign },
-    { type: "borrow" as const, message: "3 overdue books returned", time: "5 hours ago", icon: BookOpen },
-    { type: "system" as const, message: "System backup completed", time: "1 day ago", icon: Settings },
-    { type: "user" as const, message: "New user account created: Bob Wilson", time: "1 day ago", icon: Users },
-    { type: "fee" as const, message: "Fine payment received: $25.00", time: "2 days ago", icon: DollarSign },
-  ];
+  const stats = {
+    totalUsers: dashboard?.totalUsers ?? 0,
+    bannedUsers: dashboard?.bannedUsers ?? 0,
+    totalUnpaidAmount: dashboard?.totalUnpaidAmount ?? 0,
+    unpaidCount: dashboard?.unpaidFinesCount ?? 0,
+    activeBorrows: dashboard?.activeBorrows ?? 0,
+    overdueBorrows: dashboard?.overdueBorrows ?? 0,
+    totalBooks: dashboard?.totalTitles ?? 0,
+    totalCopies: dashboard?.totalCopies ?? 0,
+  };
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -62,8 +62,8 @@ export default function AdminDashboard() {
         badge={{ icon: Shield, text: "Administrator Access", variant: "admin" }}
         stats={
           <>
-            <HeroStatCard icon={AlertCircle} value={stats.unpaidCount} label="Unpaid Fines" color="red" />
-            <HeroStatCard icon={Ban} value={stats.bannedUsers} label="Banned Users" color="red" />
+            <HeroStatCard icon={AlertCircle} value={loading ? "—" : stats.unpaidCount} label="Unpaid Fines" color="red" />
+            <HeroStatCard icon={Ban} value={loading ? "—" : stats.bannedUsers} label="Banned Users" color="red" />
           </>
         }
       />
@@ -74,14 +74,14 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <StatCard
               title="Total Users"
-              value={stats.totalUsers}
+              value={loading ? "—" : stats.totalUsers}
               subtitle={`${stats.bannedUsers} banned`}
               icon={Users}
               href="/admin/users"
             />
             <StatCard
               title="Outstanding Fines"
-              value={`$${stats.totalUnpaidAmount.toFixed(2)}`}
+              value={loading ? "—" : `$${stats.totalUnpaidAmount.toFixed(2)}`}
               icon={DollarSign}
               iconBgColor="bg-[#C27B66]/10"
               textColor="text-[#C27B66]"
@@ -89,7 +89,7 @@ export default function AdminDashboard() {
             />
             <StatCard
               title="Active Borrows"
-              value={stats.activeBorrows}
+              value={loading ? "—" : stats.activeBorrows}
               subtitle={`${stats.overdueBorrows} overdue`}
               icon={BookOpen}
               iconBgColor="bg-[#8C9A84]/10"
@@ -97,7 +97,7 @@ export default function AdminDashboard() {
             />
             <StatCard
               title="Collection"
-              value={stats.totalBooks}
+              value={loading ? "—" : stats.totalBooks}
               subtitle={`${stats.totalCopies} physical copies`}
               icon={Library}
               iconBgColor="bg-[#DCCFC2]/30"
@@ -140,7 +140,7 @@ export default function AdminDashboard() {
             <SectionHeader title="Recent Admin Activity" icon={BarChart3} />
             <div className="bg-white rounded-2xl border border-[#E6E2DA] p-6">
               <div className="space-y-3">
-                {recentActivity.map((activity, index) => (
+                {PLACEHOLDER_ACTIVITY.map((activity, index) => (
                   <ActivityItem key={index} {...activity} />
                 ))}
               </div>
@@ -153,7 +153,7 @@ export default function AdminDashboard() {
               {[
                 { label: "Database", status: "Online" },
                 { label: "API Server", status: "Online" },
-                { label: "Email Service", status: "Online" },
+                { label: "Storage", status: "Online" },
               ].map((service) => (
                 <div key={service.label} className="flex items-center justify-between">
                   <span className="text-[#2D3A31]">{service.label}</span>
@@ -163,15 +163,6 @@ export default function AdminDashboard() {
                   </span>
                 </div>
               ))}
-              <div className="pt-4 border-t border-[#E6E2DA]">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-[#A89F91]">Storage Used</span>
-                  <span className="text-[#2D3A31] font-medium">72%</span>
-                </div>
-                <div className="mt-2 h-2 bg-[#F9F8F4] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#8C9A84] rounded-full" style={{ width: "72%" }} />
-                </div>
-              </div>
             </div>
           </div>
         </div>

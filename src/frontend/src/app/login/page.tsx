@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { BookMarked, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
@@ -110,12 +111,12 @@ export default function LoginPage() {
           <div className="mt-8 pt-6 border-t border-[#E6E2DA] text-center">
             <p className="text-sm text-[#A89F91]">
               Don&apos;t have an account?{" "}
-              <a
-                href="#"
+              <Link
+                href="/register"
                 className="text-[#8C9A84] hover:text-[#2D3A31] font-medium transition-colors duration-300"
               >
                 Create one
-              </a>
+              </Link>
             </p>
           </div>
         </div>

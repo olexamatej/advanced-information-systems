@@ -2,19 +2,34 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookMarked, Eye, EyeOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { BookMarked, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const { register } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [surname, setSurname] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Registration logic would go here
-    console.log("Register attempt:", { name, surname, email, password });
+    setError(null);
+    setLoading(true);
+
+    try {
+      await register({ name, surname, email, password });
+      router.push("/account");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -35,6 +50,12 @@ export default function RegisterPage() {
 
         {/* Form */}
         <div className="bg-white rounded-3xl p-8 shadow-sm border border-[#E6E2DA]">
+          {error && (
+            <div className="mb-6 px-4 py-3 rounded-xl bg-[#C27B66]/10 border border-[#C27B66]/30 text-[#C27B66] text-sm">
+              {error}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <label
@@ -51,6 +72,7 @@ export default function RegisterPage() {
                 placeholder="John"
                 className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300"
                 required
+                disabled={loading}
               />
             </div>
 
@@ -69,6 +91,7 @@ export default function RegisterPage() {
                 placeholder="Doe"
                 className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300"
                 required
+                disabled={loading}
               />
             </div>
 
@@ -87,6 +110,7 @@ export default function RegisterPage() {
                 placeholder="you@example.com"
                 className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300"
                 required
+                disabled={loading}
               />
             </div>
 
@@ -106,6 +130,8 @@ export default function RegisterPage() {
                   placeholder="Create a password"
                   className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300 pr-12"
                   required
+                  disabled={loading}
+                  minLength={8}
                 />
                 <button
                   type="button"
@@ -124,9 +150,17 @@ export default function RegisterPage() {
 
             <button
               type="submit"
-              className="w-full px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 hover:shadow-lg"
+              disabled={loading}
+              className="w-full px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              Create Account
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating Account...
+                </>
+              ) : (
+                "Create Account"
+              )}
             </button>
           </form>
 
@@ -142,11 +176,6 @@ export default function RegisterPage() {
             </p>
           </div>
         </div>
-
-        {/* Demo Notice */}
-        <p className="text-center text-xs text-[#A89F91] mt-6">
-          This is a demo application. No real account will be created.
-        </p>
       </div>
     </main>
   );

@@ -2,17 +2,33 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookMarked, Eye, EyeOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { BookMarked, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Login logic would go here
-    console.log("Login attempt:", { email, password });
+    setError(null);
+    setLoading(true);
+
+    try {
+      await login(email, password, rememberMe);
+      router.push("/account");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -33,6 +49,12 @@ export default function LoginPage() {
 
         {/* Form */}
         <div className="bg-white rounded-3xl p-8 shadow-sm border border-[#E6E2DA]">
+          {error && (
+            <div className="mb-6 px-4 py-3 rounded-xl bg-[#C27B66]/10 border border-[#C27B66]/30 text-[#C27B66] text-sm">
+              {error}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <label
@@ -49,6 +71,7 @@ export default function LoginPage() {
                 placeholder="you@example.com"
                 className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300"
                 required
+                disabled={loading}
               />
             </div>
 
@@ -68,6 +91,7 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] bg-[#F9F8F4] text-[#2D3A31] placeholder-[#A89F91] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all duration-300 pr-12"
                   required
+                  disabled={loading}
                 />
                 <button
                   type="button"
@@ -88,23 +112,34 @@ export default function LoginPage() {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  disabled={loading}
                   className="w-4 h-4 rounded border-[#E6E2DA] text-[#8C9A84] focus:ring-[#8C9A84]/50"
                 />
                 <span className="text-[#A89F91]">Remember me</span>
               </label>
-              <a
+              <Link
                 href="#"
                 className="text-[#8C9A84] hover:text-[#2D3A31] transition-colors duration-300"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
 
             <button
               type="submit"
-              className="w-full px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 hover:shadow-lg"
+              disabled={loading}
+              className="w-full px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              Sign In
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Signing In...
+                </>
+              ) : (
+                "Sign In"
+              )}
             </button>
           </form>
 
@@ -120,11 +155,6 @@ export default function LoginPage() {
             </p>
           </div>
         </div>
-
-        {/* Demo Notice */}
-        <p className="text-center text-xs text-[#A89F91] mt-6">
-          This is a demo application. Use any email and password to sign in.
-        </p>
       </div>
     </main>
   );

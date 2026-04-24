@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Playfair_Display, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
+import { Providers } from "@/components/Providers";
 
 const playfair = Playfair_Display({
   variable: "--font-heading",
@@ -43,8 +44,10 @@ export default function RootLayout({
           }}
           aria-hidden="true"
         />
-        <Header />
-        {children}
+        <Providers>
+          <Header />
+          {children}
+        </Providers>
       </body>
     </html>
   );

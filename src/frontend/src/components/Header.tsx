@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookMarked, Menu, X, User, Briefcase, Shield } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { BookMarked, Menu, X, User, Briefcase, Shield, LogOut } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "@/lib/auth";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -29,6 +30,8 @@ type ViewMode = "customer" | "employee" | "admin";
 
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("customer");
 
@@ -71,13 +74,18 @@ export default function Header() {
     return viewMode.charAt(0).toUpperCase() + viewMode.slice(1);
   };
 
+  const handleLogout = async () => {
+    await logout();
+    router.push("/");
+  };
+
   return (
     <header className="sticky top-0 z-40 bg-[#F9F8F4]/80 backdrop-blur-md border-b border-[#E6E2DA]">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
           {/* Logo */}
-          <Link 
-            href="/" 
+          <Link
+            href="/"
             className="flex items-center gap-3 group"
           >
             <div className="w-10 h-10 rounded-full bg-[#2D3A31] flex items-center justify-center transition-transform duration-500 group-hover:scale-105">
@@ -125,12 +133,27 @@ export default function Header() {
               {getViewIcon()}
               <span>{getViewLabel()}</span>
             </button>
-            <Link
-              href="/login"
-              className="px-6 py-2.5 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#8C9A84] hover:shadow-lg"
-            >
-              Sign In
-            </Link>
+            {user ? (
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-[#2D3A31]">
+                  {user.name} {user.surname}
+                </span>
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#A89F91] hover:text-[#C27B66] hover:border-[#C27B66] transition-all duration-300"
+                >
+                  <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="px-6 py-2.5 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#8C9A84] hover:shadow-lg"
+              >
+                Sign In
+              </Link>
+            )}
           </div>
 
           {/* Mobile Menu Button */}
@@ -213,13 +236,31 @@ export default function Header() {
                 <Shield className="w-4 h-4" />
                 <span>Admin</span>
               </button>
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium mt-2"
-              >
-                Sign In
-              </Link>
+              {user ? (
+                <div className="flex flex-col gap-2 mt-2">
+                  <span className="text-center text-sm text-[#2D3A31] py-2">
+                    {user.name} {user.surname}
+                  </span>
+                  <button
+                    onClick={() => {
+                      handleLogout();
+                      setMobileMenuOpen(false);
+                    }}
+                    className="flex items-center justify-center gap-2 w-full py-3 rounded-full border border-[#E6E2DA] text-sm text-[#A89F91] hover:text-[#C27B66] hover:border-[#C27B66] transition-all duration-300"
+                  >
+                    <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block w-full text-center py-3 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium mt-2"
+                >
+                  Sign In
+                </Link>
+              )}
             </div>
           </nav>
         </div>

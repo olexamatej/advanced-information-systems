@@ -14,7 +14,7 @@ public class DbMigrator(LibraryDbContext dbContext, DALOptions options,IDataSeed
         }
         dbContext.Database.Migrate();
         
-        if (options.RecreateDatabase && options.SeedData)
+        if (options.SeedData)
         { 
             await seeder.SeedAsync(dbContext);
         }

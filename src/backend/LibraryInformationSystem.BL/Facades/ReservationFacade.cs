@@ -72,6 +72,7 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
         };
 
         var created = await unitOfWork.GetRepository<ReservationEntity>().InsertAsync(entity);
+        await ReconcileReservedCopiesAsync(model.TitleId);
         await unitOfWork.CommitAsync();
 
         var result = mapper.Map<ReservationDetailModel>(created);
@@ -92,6 +93,7 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
             throw new DomainException($"Reservation {id} cannot be cancelled because it is already in state '{entity.State}'.");
 
         entity.State = ReservationState.Cancelled;
+        await ReconcileReservedCopiesAsync(entity.TitleId, excludeReservationId: entity.Id);
         await unitOfWork.GetRepository<ReservationEntity>().UpdateAsync(entity);
         await unitOfWork.CommitAsync();
     }
@@ -110,5 +112,52 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
             .ToListAsync();
         var pos = queue.IndexOf(reservationId);
         return pos >= 0 ? pos + 1 : queue.Count + 1;
+    }
+
+    private async Task ReconcileReservedCopiesAsync(Guid titleId, Guid? excludeReservationId = null)
+    {
+        var activeReservationsQuery = unitOfWork.GetRepository<ReservationEntity>().Get()
+            .Where(r => r.TitleId == titleId && r.State == ReservationState.Active);
+
+        if (excludeReservationId.HasValue)
+        {
+            activeReservationsQuery = activeReservationsQuery.Where(r => r.Id != excludeReservationId.Value);
+        }
+
+        var activeReservationCount = await activeReservationsQuery.CountAsync();
+
+        var copies = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get(true)
+            .Where(copy => copy.TitleId == titleId)
+            .OrderBy(copy => copy.PurchaseDate)
+            .ThenBy(copy => copy.Id)
+            .ToListAsync();
+
+        var reservableCopies = copies
+            .Where(copy => copy.State is PhysicalCopyState.Available or PhysicalCopyState.Reserved)
+            .ToList();
+
+        var desiredReservedCount = Math.Min(activeReservationCount, reservableCopies.Count);
+        var currentReservedCopies = reservableCopies
+            .Where(copy => copy.State == PhysicalCopyState.Reserved)
+            .ToList();
+
+        if (currentReservedCopies.Count < desiredReservedCount)
+        {
+            var copiesToReserve = reservableCopies
+                .Where(copy => copy.State == PhysicalCopyState.Available)
+                .Take(desiredReservedCount - currentReservedCopies.Count);
+
+            foreach (var copy in copiesToReserve)
+            {
+                copy.State = PhysicalCopyState.Reserved;
+            }
+        }
+        else if (currentReservedCopies.Count > desiredReservedCount)
+        {
+            foreach (var copy in currentReservedCopies.Take(currentReservedCopies.Count - desiredReservedCount))
+            {
+                copy.State = PhysicalCopyState.Available;
+            }
+        }
     }
 }

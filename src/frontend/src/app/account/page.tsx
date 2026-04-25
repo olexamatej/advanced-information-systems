@@ -10,10 +10,12 @@ import {
   AlertCircle,
   Loader2,
   CheckCircle,
+  X,
 } from "lucide-react";
 import HeroBackground from "@/components/ui/HeroBackground";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import { apiGet, apiPost } from "@/lib/api/fetch";
 
 interface UserDetail {
   id: string;
@@ -29,6 +31,44 @@ interface AccountSummary {
   activeBorrowCount: number;
   activeReservationCount: number;
   unpaidFineAmount: number;
+}
+
+
+
+interface BorrowWithDetailsDto {
+  id: string;
+  borrowTimeStamp: string;
+  borrowState: string;
+  returnState: string;
+  dueDate: string;
+  physicalCopyId: string;
+  userId: string;
+  titleId: string;
+  titleName: string;
+  userName: string;
+  isOverdue: boolean;
+  daysRemaining: number;
+}
+
+interface ReservationDto {
+  id: string;
+  reservationTimeStamp: string;
+  state: string;
+  titleId: string;
+  userId: string;
+  queuePosition: number;
+  titleName?: string;
+}
+
+interface FineDto {
+  id: string;
+  amount: number;
+  paid: boolean;
+  payDate: string | null;
+  fineType: string;
+  description: string | null;
+  userId: string;
+  borrowId: string;
 }
 
 function HeroStats({
@@ -97,38 +137,141 @@ function HeroStats({
 
 export default function AccountPage() {
   const [summary, setSummary] = useState<AccountSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [borrows, setBorrows] = useState<BorrowWithDetailsDto[]>([]);
+  const [reservations, setReservations] = useState<ReservationDto[]>([]);
+  const [fines, setFines] = useState<FineDto[]>([]);
+
+  const [loadingSummary, setLoadingSummary] = useState(true);
+  const [loadingBorrows, setLoadingBorrows] = useState(true);
+  const [loadingReservations, setLoadingReservations] = useState(true);
+  const [loadingFines, setLoadingFines] = useState(true);
+
+  const [errorSummary, setErrorSummary] = useState<string | null>(null);
+  const [errorBorrows, setErrorBorrows] = useState<string | null>(null);
+  const [errorReservations, setErrorReservations] = useState<string | null>(null);
+  const [errorFines, setErrorFines] = useState<string | null>(null);
+
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [payingAll, setPayingAll] = useState(false);
 
   useEffect(() => {
-    fetch("/api/account/summary", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          throw new Error("UNAUTHORIZED");
-        }
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(
-            data.errors?.join(" ") || "Failed to load account data."
-          );
-        }
-        return res.json();
-      })
-      .then((data: AccountSummary) => {
-        setSummary(data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err.message === "UNAUTHORIZED") {
-          setError("UNAUTHORIZED");
+    (async () => {
+      try {
+        const s = await apiGet<AccountSummary>("/api/account/summary");
+        setSummary(s);
+      } catch (err: any) {
+        if (err.status === 401) {
+          setErrorSummary("UNAUTHORIZED");
         } else {
-          setError(err.message);
+          setErrorSummary(err.message || "Failed to load account data.");
         }
-        setLoading(false);
-      });
+      } finally {
+        setLoadingSummary(false);
+      }
+
+      apiGet<BorrowWithDetailsDto[]>(
+        "/api/account/borrows?state=ACTIVE&page=0&pageSize=50"
+      )
+        .then((data) => setBorrows(Array.isArray(data) ? data : []))
+        .catch((err) => setErrorBorrows(err.message || "Failed to load borrows."))
+        .finally(() => setLoadingBorrows(false));
+
+      apiGet<ReservationDto[]>(
+        "/api/account/reservations?state=ACTIVE&page=0&pageSize=50"
+      )
+        .then((data) => setReservations(Array.isArray(data) ? data : []))
+        .catch((err) =>
+          setErrorReservations(err.message || "Failed to load reservations.")
+        )
+        .finally(() => setLoadingReservations(false));
+
+      apiGet<FineDto[]>(
+        "/api/account/fines?paid=false&page=0&pageSize=50"
+      )
+        .then((data) => setFines(Array.isArray(data) ? data : []))
+        .catch((err) => setErrorFines(err.message || "Failed to load fines."))
+        .finally(() => setLoadingFines(false));
+    })();
   }, []);
 
-  if (loading) {
+  const handleCancel = async (id: string) => {
+    setCancelingId(id);
+    setErrorReservations(null);
+    try {
+      await apiPost(`/api/reservations/${id}/cancel`);
+      setReservations((prev) => prev.filter((r) => r.id !== id));
+      setSummary((prev) =>
+        prev
+          ? { ...prev, activeReservationCount: prev.activeReservationCount - 1 }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorReservations(err.message || "Failed to cancel reservation.");
+    } finally {
+      setCancelingId(null);
+    }
+  };
+
+  const handlePayFine = async (id: string) => {
+    setPayingId(id);
+    setErrorFines(null);
+    try {
+      const result = await apiPost<{
+        paidFineIds: string[];
+        totalPaid: number;
+      }>("/api/account/fines/pay", { fineIds: [id] });
+      setFines((prev) =>
+        prev.filter((f) => !result.paidFineIds.includes(f.id))
+      );
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              unpaidFineAmount: Math.max(
+                0,
+                prev.unpaidFineAmount - result.totalPaid
+              ),
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorFines(err.message || "Failed to pay fine.");
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  const handlePayAll = async () => {
+    setPayingAll(true);
+    setErrorFines(null);
+    try {
+      const result = await apiPost<{
+        paidFineIds: string[];
+        totalPaid: number;
+      }>("/api/account/fines/pay", { fineIds: fines.map((f) => f.id) });
+      setFines((prev) =>
+        prev.filter((f) => !result.paidFineIds.includes(f.id))
+      );
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              unpaidFineAmount: Math.max(
+                0,
+                prev.unpaidFineAmount - result.totalPaid
+              ),
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorFines(err.message || "Failed to pay fines.");
+    } finally {
+      setPayingAll(false);
+    }
+  };
+
+  if (loadingSummary) {
     return (
       <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
@@ -139,7 +282,7 @@ export default function AccountPage() {
     );
   }
 
-  if (error === "UNAUTHORIZED") {
+  if (errorSummary === "UNAUTHORIZED") {
     return (
       <main className="min-h-screen bg-[#F9F8F4]">
         <div className="max-w-7xl mx-auto px-6 py-24 text-center">
@@ -163,7 +306,7 @@ export default function AccountPage() {
     );
   }
 
-  if (error || !summary) {
+  if (errorSummary || !summary) {
     return (
       <main className="min-h-screen bg-[#F9F8F4]">
         <div className="max-w-7xl mx-auto px-6 py-24 text-center">
@@ -173,7 +316,9 @@ export default function AccountPage() {
           <h1 className="font-[family-name:var(--font-heading)] text-2xl font-semibold text-[#2D3A31] mb-3">
             Something Went Wrong
           </h1>
-          <p className="text-[#A89F91] mb-6">{error || "Could not load account data."}</p>
+          <p className="text-[#A89F91] mb-6">
+            {errorSummary || "Could not load account data."}
+          </p>
           <button
             onClick={() => window.location.reload()}
             className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
@@ -225,56 +370,205 @@ export default function AccountPage() {
           {/* Reservations */}
           <section>
             <SectionHeader title="My Reservations" icon={Bookmark} />
-            <EmptyState
-              icon={Bookmark}
-              title="No Active Reservations"
-              description="When you reserve a book or periodical, it will appear here with your queue position and expiry information."
-              action={
-                <Link
-                  href="/catalog"
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
-                >
-                  <Library className="w-4 h-4" strokeWidth={1.5} />
-                  Browse Collection
-                </Link>
-              }
-            />
+            {errorReservations && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorReservations}
+              </div>
+            )}
+            {loadingReservations ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : reservations.length === 0 ? (
+              <EmptyState
+                icon={Bookmark}
+                title="No Active Reservations"
+                description="When you reserve a book or periodical, it will appear here with your queue position and expiry information."
+                action={
+                  <Link
+                    href="/catalog"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
+                  >
+                    <Library className="w-4 h-4" strokeWidth={1.5} />
+                    Browse Collection
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
+                {reservations.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-medium text-[#2D3A31]">
+                        {r.titleName || "Unknown Title"}
+                      </p>
+                      <p className="text-sm text-[#A89F91]">
+                        Queue position: {r.queuePosition}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleCancel(r.id)}
+                      disabled={cancelingId === r.id}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#2D3A31] hover:bg-[#C27B66]/10 hover:text-[#C27B66] hover:border-[#C27B66]/30 transition-all duration-300 disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4" />
+                      {cancelingId === r.id ? "Canceling..." : "Cancel"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Borrows */}
           <section>
             <SectionHeader title="Active Borrows" icon={BookOpen} />
-            <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
-                  <CheckCircle className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-                </div>
-                <div>
-                  <p className="font-medium text-[#2D3A31]">No Active Borrows</p>
-                  <p className="text-sm text-[#A89F91]">
-                    You haven&apos;t borrowed any items yet. Visit the catalog to get started.
-                  </p>
+            {errorBorrows && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorBorrows}
+              </div>
+            )}
+            {loadingBorrows ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : borrows.length === 0 ? (
+              <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
+                    <CheckCircle
+                      className="w-5 h-5 text-[#8C9A84]"
+                      strokeWidth={1.5}
+                    />
+                  </div>
+                  <div>
+                    <p className="font-medium text-[#2D3A31]">
+                      No Active Borrows
+                    </p>
+                    <p className="text-sm text-[#A89F91]">
+                      You haven&apos;t borrowed any items yet. Visit the catalog
+                      to get started.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
+                {borrows.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-medium text-[#2D3A31]">
+                        {b.titleName}
+                      </p>
+                      <p className="text-sm text-[#A89F91]">
+                        Due {new Date(b.dueDate).toLocaleDateString()}
+                        {b.daysRemaining >= 0
+                          ? ` (${b.daysRemaining} days remaining)`
+                          : ` (${Math.abs(b.daysRemaining)} days overdue)`}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium capitalize ${
+                        b.isOverdue
+                          ? "bg-[#C27B66]/10 text-[#C27B66]"
+                          : "bg-[#8C9A84]/10 text-[#8C9A84]"
+                      }`}
+                    >
+                      {b.borrowState.toLowerCase()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Fines */}
           <section>
-            <SectionHeader title="Outstanding Fines" icon={DollarSign} />
-            <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
-                  <CheckCircle className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-                </div>
-                <div>
-                  <p className="font-medium text-[#2D3A31]">No Unpaid Fines</p>
-                  <p className="text-sm text-[#A89F91]">
-                    Your account is in good standing.
-                  </p>
+            <SectionHeader
+              title="Outstanding Fines"
+              icon={DollarSign}
+              action={
+                fines.length > 0 ? (
+                  <button
+                    onClick={handlePayAll}
+                    disabled={payingAll}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 disabled:opacity-50"
+                  >
+                    {payingAll ? "Paying..." : "Pay All"}
+                  </button>
+                ) : null
+              }
+            />
+            {errorFines && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorFines}
+              </div>
+            )}
+            {loadingFines ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : fines.length === 0 ? (
+              <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
+                    <CheckCircle
+                      className="w-5 h-5 text-[#8C9A84]"
+                      strokeWidth={1.5}
+                    />
+                  </div>
+                  <div>
+                    <p className="font-medium text-[#2D3A31]">
+                      No Unpaid Fines
+                    </p>
+                    <p className="text-sm text-[#A89F91]">
+                      Your account is in good standing.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
+                {fines.map((f) => (
+                  <div
+                    key={f.id}
+                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-medium text-[#2D3A31]">
+                        {f.fineType}
+                      </p>
+                      {f.description && (
+                        <p className="text-sm text-[#A89F91]">
+                          {f.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold text-[#C27B66]">
+                        ${f.amount.toFixed(2)}
+                      </span>
+                      <button
+                        onClick={() => handlePayFine(f.id)}
+                        disabled={payingId === f.id}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 disabled:opacity-50"
+                      >
+                        {payingId === f.id ? "Paying..." : "Pay"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { mockFines, mockBorrows, mockUsers, getUserById, Fine, FineType } from "@/lib/mockData";
+import { useEffect, useMemo, useState } from "react";
+import { apiGet, apiPatch, apiPost } from "@/lib/api/fetch";
 import { DollarSign, Search, Shield, CheckCircle, Ban, Edit, AlertCircle } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
@@ -10,12 +10,28 @@ import { ModalForm } from "@/components/ui/Modal";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 
-interface FineWithDetails extends Fine {
-  userName: string;
-  userEmail: string;
+type Guid = string;
+
+interface FineDto {
+  id: Guid;
+  amount: number;
+  paid: boolean;
+  payDate: string | null;
+  fineType: string;
+  description: string | null;
+  userId: Guid;
+  borrowId: Guid;
 }
 
-function FineRow({ fine, onWaive, onEdit }: { fine: FineWithDetails; onWaive: (fine: FineWithDetails) => void; onEdit: (fine: FineWithDetails) => void }) {
+interface FineWithDetailsDto extends FineDto {
+  userName: string;
+  userEmail: string | null;
+  borrowTitleName: string;
+}
+
+
+
+function FineRow({ fine, onWaive, onEdit }: { fine: FineWithDetailsDto; onWaive: (fine: FineWithDetailsDto) => void; onEdit: (fine: FineWithDetailsDto) => void }) {
   return (
     <div className={`bg-white rounded-2xl border overflow-hidden transition-all hover:shadow-md ${fine.paid ? "border-[#E6E2DA] opacity-70" : "border-[#C27B66]/30"}`}>
       <div className="p-5">
@@ -52,33 +68,42 @@ function FineRow({ fine, onWaive, onEdit }: { fine: FineWithDetails; onWaive: (f
 }
 
 export default function AdminFeeManagementPage() {
-  const [fines, setFines] = useState<Fine[]>(mockFines);
+  const [fines, setFines] = useState<FineWithDetailsDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isWaiveOpen, setIsWaiveOpen] = useState(false);
-  const [selectedFine, setSelectedFine] = useState<FineWithDetails | null>(null);
+  const [selectedFine, setSelectedFine] = useState<FineWithDetailsDto | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [waiveReason, setWaiveReason] = useState("");
 
-  const finesWithDetails: FineWithDetails[] = useMemo(() => {
-    return fines.map((fine) => {
-      const borrow = mockBorrows.find((b) => b.id === fine.borrowId);
-      const user = borrow ? getUserById(borrow.userId) : null;
-      return { ...fine, userName: user ? `${user.name} ${user.surname}` : "Unknown User", userEmail: user?.email || "" };
-    });
-  }, [fines]);
+  const fetchFines = async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (searchQuery) params.set("search", searchQuery);
+      if (statusFilter !== "All") params.set("paid", statusFilter === "Paid" ? "true" : "false");
+      if (typeFilter !== "All") params.set("type", typeFilter);
+      params.set("page", "1");
+      params.set("pageSize", "1000");
+      const data = await apiGet<FineWithDetailsDto[]>(`/api/fines?${params.toString()}`);
+      setFines(Array.isArray(data) ? data : []);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load fines");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const filteredFines = useMemo(() => {
-    return finesWithDetails.filter((fine) => {
-      const matchesSearch = searchQuery === "" || fine.userName.toLowerCase().includes(searchQuery.toLowerCase()) || fine.userEmail.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === "All" || (statusFilter === "Paid" && fine.paid) || (statusFilter === "Unpaid" && !fine.paid);
-      const matchesType = typeFilter === "All" || fine.fineType === typeFilter;
-      return matchesSearch && matchesStatus && matchesType;
-    });
-  }, [finesWithDetails, searchQuery, statusFilter, typeFilter]);
+  useEffect(() => {
+    fetchFines();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, statusFilter, typeFilter]);
 
   const stats = useMemo(() => {
     const unpaidFines = fines.filter((f) => !f.paid);
@@ -86,16 +111,26 @@ export default function AdminFeeManagementPage() {
     return { totalFines: fines.length, unpaidCount: unpaidFines.length, unpaidAmount: unpaidFines.reduce((sum, f) => sum + f.amount, 0), paidAmount: paidFines.reduce((sum, f) => sum + f.amount, 0) };
   }, [fines]);
 
-  const handleEditFine = () => {
+  const handleEditFine = async () => {
     if (!selectedFine) return;
-    setFines(fines.map((f) => (f.id === selectedFine.id ? { ...f, amount: parseFloat(editAmount) } : f)));
-    setIsEditOpen(false);
+    try {
+      await apiPatch<FineDto>(`/api/fines/${selectedFine.id}`, { amount: parseFloat(editAmount) });
+      setIsEditOpen(false);
+      await fetchFines();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to edit fine");
+    }
   };
 
-  const handleWaiveFine = () => {
+  const handleWaiveFine = async () => {
     if (!selectedFine) return;
-    setFines(fines.map((f) => (f.id === selectedFine.id ? { ...f, paid: true, payDate: null, description: f.description + ` (Waived: ${waiveReason})` } : f)));
-    setIsWaiveOpen(false);
+    try {
+      await apiPost<FineDto>(`/api/fines/${selectedFine.id}/waive`, { reason: waiveReason });
+      setIsWaiveOpen(false);
+      await fetchFines();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to waive fine");
+    }
   };
 
   const clearFilters = () => { setSearchQuery(""); setStatusFilter("All"); setTypeFilter("All"); };
@@ -107,10 +142,16 @@ export default function AdminFeeManagementPage() {
       <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
         <FilterToolbar searchValue={searchQuery} onSearchChange={setSearchQuery} searchPlaceholder="Search by user..." showFilters={showFilters} onToggleFilters={() => setShowFilters(!showFilters)} onClear={clearFilters} hasFilters={searchQuery !== "" || statusFilter !== "All" || typeFilter !== "All"}>
           <FilterSelect label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ label: "All Fines", value: "All" }, { label: "Unpaid", value: "Unpaid" }, { label: "Paid", value: "Paid" }]} />
-          <FilterSelect label="Type" value={typeFilter} onChange={setTypeFilter} options={[{ label: "All Types", value: "All" }, ...Object.values(FineType).map((t) => ({ label: t, value: t }))]} />
+          <FilterSelect label="Type" value={typeFilter} onChange={setTypeFilter} options={[{ label: "All Types", value: "All" }, ...["LateFee", "DamageFee", "LostItem", "Other"].map((t) => ({ label: t, value: t }))]} />
         </FilterToolbar>
-        <SectionHeader title={`Fines (${filteredFines.length})`} icon={DollarSign} />
-        {filteredFines.length === 0 ? <EmptyState icon={CheckCircle} title="No fines found" description="All fines have been paid or waived." action={<button onClick={clearFilters} className="px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all">Clear Filters</button>} /> : <div className="space-y-4">{filteredFines.map((fine) => <FineRow key={fine.id} fine={fine} onWaive={(f) => { setSelectedFine(f); setWaiveReason(""); setIsWaiveOpen(true); }} onEdit={(f) => { setSelectedFine(f); setEditAmount(f.amount.toString()); setIsEditOpen(true); }} />)}</div>}
+        {loading && <div className="text-[#A89F91] py-8">Loading fines...</div>}
+        {error && <div className="text-[#C27B66] py-8">{error}</div>}
+        {!loading && !error && (
+          <>
+            <SectionHeader title={`Fines (${fines.length})`} icon={DollarSign} />
+            {fines.length === 0 ? <EmptyState icon={CheckCircle} title="No fines found" description="All fines have been paid or waived." action={<button onClick={clearFilters} className="px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all">Clear Filters</button>} /> : <div className="space-y-4">{fines.map((fine) => <FineRow key={fine.id} fine={fine} onWaive={(f) => { setSelectedFine(f); setWaiveReason(""); setIsWaiveOpen(true); }} onEdit={(f) => { setSelectedFine(f); setEditAmount(f.amount.toString()); setIsEditOpen(true); }} />)}</div>}
+          </>
+        )}
       </div>
       <ModalForm isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Fine" onSubmit={(e) => { e.preventDefault(); handleEditFine(); }} submitLabel="Save Changes">
         <div className="bg-[#F9F8F4] rounded-2xl p-4"><p className="text-sm text-[#2D3A31]">{selectedFine?.userName}</p></div>

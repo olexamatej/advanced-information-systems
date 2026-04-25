@@ -35,7 +35,7 @@ export interface GenreStyle {
   color: string;
 }
 
-export const genreStyles: Record<Genre, GenreStyle> = {
+export const genreStyles: Record<string, GenreStyle> = {
   [Genre.FICTION]: {
     bg: "bg-[#E8E0E8]",
     text: "text-[#6B5B6E]",
@@ -44,7 +44,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     lightBg: "bg-[#9B8AA5]/10",
     color: "#9B8AA5",
   },
-  [Genre.SCIENCE_FICTION]: {
+  [Genre.SCIENCE]: {
     bg: "bg-[#E0E6DC]",
     text: "text-[#5A6B52]",
     border: "border-[#C8D4C0]",
@@ -52,7 +52,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     lightBg: "bg-[#8C9A84]/10",
     color: "#8C9A84",
   },
-  [Genre.MYSTERY]: {
+  [Genre.THRILLER]: {
     bg: "bg-[#E5E4E2]",
     text: "text-[#3D3D3B]",
     border: "border-[#D0CFCB]",
@@ -76,7 +76,7 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     lightBg: "bg-[#C27B66]/10",
     color: "#C27B66",
   },
-  [Genre.TECHNOLOGY]: {
+  [Genre.FANTASY]: {
     bg: "bg-[#E0E4E0]",
     text: "text-[#3D4A3D]",
     border: "border-[#C8D0C8]",
@@ -92,15 +92,39 @@ export const genreStyles: Record<Genre, GenreStyle> = {
     lightBg: "bg-[#A89F91]/10",
     color: "#A89F91",
   },
+  [Genre.NON_FICTION]: {
+    bg: "bg-[#E8E0E8]",
+    text: "text-[#6B5B6E]",
+    border: "border-[#D4C8D4]",
+    gradient: "from-[#9B8AA5] to-[#7A6A7D]",
+    lightBg: "bg-[#9B8AA5]/10",
+    color: "#9B8AA5",
+  },
+  [Genre.HORROR]: {
+    bg: "bg-[#E5E4E2]",
+    text: "text-[#3D3D3B]",
+    border: "border-[#D0CFCB]",
+    gradient: "from-[#4A4A48] to-[#2D2D2B]",
+    lightBg: "bg-[#4A4A48]/10",
+    color: "#4A4A48",
+  },
+  [Genre.POETRY]: {
+    bg: "bg-[#F0E4E2]",
+    text: "text-[#8B6B6B]",
+    border: "border-[#E0D0CC]",
+    gradient: "from-[#C9A9A6] to-[#A98986]",
+    lightBg: "bg-[#C9A9A6]/10",
+    color: "#C9A9A6",
+  },
 };
 
 // Helper to get genre style with fallback
-export function getGenreStyle(genre: Genre): GenreStyle {
+export function getGenreStyle(genre: string): GenreStyle {
   return genreStyles[genre] || genreStyles[Genre.FICTION];
 }
 
 // Helper to get just the gradient for simplified use cases
-export function getGenreGradient(genre: Genre): string {
+export function getGenreGradient(genre: string): string {
   return genreStyles[genre]?.gradient || genreStyles[Genre.FICTION].gradient;
 }
 

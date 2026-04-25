@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { mockAuthors, Genre } from "@/lib/mockData";
-import { Settings, ArrowLeft, Shield, Database, Users, BookOpen, Save, CheckCircle, Download, Upload, Clock, Plus, Trash2, Edit, X, Lock, Mail, Bell } from "lucide-react";
+import { useEffect, useState } from "react";
+import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api/fetch";
+import { Settings, Shield, Database, Users, BookOpen, Save, CheckCircle, Download, Upload, Clock, Plus, Trash2, Edit, Lock, Mail, Bell } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { ModalForm } from "@/components/ui/Modal";
-import SectionHeader from "@/components/ui/SectionHeader";
+
+interface AuthorDto {
+  id: string;
+  name: string;
+  surname: string;
+}
 
 interface SystemSettings {
   libraryName: string;
@@ -19,9 +23,11 @@ interface SystemSettings {
 }
 
 export default function SystemSettingsPage() {
-  const [authors, setAuthors] = useState(mockAuthors);
+  const [authors, setAuthors] = useState<AuthorDto[]>([]);
+  const [authorsLoading, setAuthorsLoading] = useState(true);
+  const [authorsError, setAuthorsError] = useState<string | null>(null);
   const [isAuthorModalOpen, setIsAuthorModalOpen] = useState(false);
-  const [selectedAuthor, setSelectedAuthor] = useState<{ id: number; name: string; surname: string } | null>(null);
+  const [selectedAuthor, setSelectedAuthor] = useState<{ id: string; name: string; surname: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [settings, setSettings] = useState<SystemSettings>({
     libraryName: "Liblexa",
@@ -33,6 +39,27 @@ export default function SystemSettingsPage() {
     autoBanThreshold: 50.0,
   });
 
+  const fetchAuthors = async () => {
+    try {
+      setAuthorsLoading(true);
+      const params = new URLSearchParams();
+      params.set("page", "1");
+      params.set("pageSize", "1000");
+      const data = await apiGet<AuthorDto[]>(`/api/authors?${params.toString()}`);
+      setAuthors(Array.isArray(data) ? data : []);
+      setAuthorsError(null);
+    } catch (err) {
+      setAuthorsError(err instanceof Error ? err.message : "Failed to load authors");
+    } finally {
+      setAuthorsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAuthors();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleSave = () => {
     setSaveStatus("saving");
     setTimeout(() => {
@@ -41,13 +68,29 @@ export default function SystemSettingsPage() {
     }, 800);
   };
 
-  const handleSaveAuthor = (name: string, surname: string) => {
-    if (selectedAuthor) {
-      setAuthors(authors.map((a) => (a.id === selectedAuthor.id ? { ...a, name, surname } : a)));
-    } else {
-      setAuthors([...authors, { id: Math.max(...authors.map((a) => a.id), 0) + 1, name, surname }]);
+  const handleSaveAuthor = async (name: string, surname: string) => {
+    try {
+      if (selectedAuthor) {
+        await apiPut<AuthorDto>(`/api/authors/${selectedAuthor.id}`, { name, surname });
+      } else {
+        await apiPost<AuthorDto>("/api/authors", { name, surname });
+      }
+      setSelectedAuthor(null);
+      setIsAuthorModalOpen(false);
+      await fetchAuthors();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to save author");
     }
-    setSelectedAuthor(null);
+  };
+
+  const handleDeleteAuthor = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this author?")) return;
+    try {
+      await apiDelete(`/api/authors/${id}`);
+      await fetchAuthors();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete author");
+    }
   };
 
   return (
@@ -140,17 +183,21 @@ export default function SystemSettingsPage() {
                 </div>
                 <button onClick={() => { setSelectedAuthor(null); setIsAuthorModalOpen(true); }} className="p-2 bg-[#2D3A31] text-white rounded-full hover:bg-[#8C9A84] transition-colors"><Plus className="w-4 h-4" strokeWidth={1.5} /></button>
               </div>
-              <div className="space-y-2 max-h-64 overflow-y-auto">
-                {authors.map((author) => (
-                  <div key={author.id} className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
-                    <span className="text-sm text-[#2D3A31]">{author.name} {author.surname}</span>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => { setSelectedAuthor(author); setIsAuthorModalOpen(true); }} className="p-1.5 text-[#8C9A84] hover:bg-[#8C9A84]/10 rounded-full transition-colors"><Edit className="w-4 h-4" strokeWidth={1.5} /></button>
-                      <button onClick={() => setAuthors(authors.filter((a) => a.id !== author.id))} className="p-1.5 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"><Trash2 className="w-4 h-4" strokeWidth={1.5} /></button>
+              {authorsLoading && <div className="text-sm text-[#A89F91]">Loading authors...</div>}
+              {authorsError && <div className="text-sm text-[#C27B66]">{authorsError}</div>}
+              {!authorsLoading && !authorsError && (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {authors.map((author) => (
+                    <div key={author.id} className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
+                      <span className="text-sm text-[#2D3A31]">{author.name} {author.surname}</span>
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => { setSelectedAuthor(author); setIsAuthorModalOpen(true); }} className="p-1.5 text-[#8C9A84] hover:bg-[#8C9A84]/10 rounded-full transition-colors"><Edit className="w-4 h-4" strokeWidth={1.5} /></button>
+                        <button onClick={() => handleDeleteAuthor(author.id)} className="p-1.5 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"><Trash2 className="w-4 h-4" strokeWidth={1.5} /></button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-2xl border border-[#E6E2DA] p-6">
@@ -183,7 +230,7 @@ export default function SystemSettingsPage() {
   );
 }
 
-function AuthorModal({ isOpen, onClose, onSave, author }: { isOpen: boolean; onClose: () => void; onSave: (name: string, surname: string) => void; author: { id: number; name: string; surname: string } | null }) {
+function AuthorModal({ isOpen, onClose, onSave, author }: { isOpen: boolean; onClose: () => void; onSave: (name: string, surname: string) => void; author: { id: string; name: string; surname: string } | null }) {
   const [name, setName] = useState(author?.name || "");
   const [surname, setSurname] = useState(author?.surname || "");
   if (!isOpen) return null;

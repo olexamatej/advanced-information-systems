@@ -16,4 +16,17 @@ fi
 
 echo "Starting frontend dev server..."
 cd "$FRONTEND_DIR"
-exec pnpm dev
+
+# Clear stale Next.js artifacts that can break Turbopack module loading.
+rm -rf .next
+
+if command -v pnpm >/dev/null 2>&1; then
+    exec pnpm dev
+fi
+
+if [ -x "./node_modules/.bin/next" ]; then
+    exec ./node_modules/.bin/next dev
+fi
+
+echo "Unable to start frontend: neither 'pnpm' nor './node_modules/.bin/next' is available."
+exit 1

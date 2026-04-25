@@ -1,35 +1,61 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import {
-  mockTitles,
-  mockPhysicalCopies,
-  mockBorrows,
-  getTotalCopiesCount,
-  getAvailableCopiesCount,
-  getAverageRating,
-  getReviewsByTitleId,
-  Genre,
-  Book,
-  Magazine,
-  PhysicalCopy,
-  PhysicalCopyState,
-} from "@/lib/mockData";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { Library, Plus, Book as BookIcon, Newspaper, Copy } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api/fetch";
 import { TitleWithStats } from "./components/types";
 import { BookCard } from "./components/BookCard";
 import { BookModal } from "./components/BookModal";
 import { CopiesModal } from "./components/CopiesModal";
 import { DeleteModal } from "./components/DeleteModal";
 
+interface TitleListItemDto {
+  id: string;
+  titleName: string;
+  genre: string;
+  publicationDate: string;
+  pages: number;
+  coverImage?: string;
+  type: "Book" | "Magazine";
+  isbn?: string;
+  issn?: string;
+  authors: { id: string; name: string; surname: string }[];
+  totalCopies: number;
+  availableCopies: number;
+}
+
+interface CopyDto {
+  id: string;
+  evidenceIdentifier: string;
+  titleId: string;
+  titleName?: string;
+  state: "Available" | "Borrowed" | "Reserved" | "Lost" | "Damaged";
+  purchaseDate: string;
+}
+
+interface BookPayload {
+  id?: string;
+  type: "book" | "magazine";
+  titleName: string;
+  description: string;
+  publicationDate: string;
+  pages: number;
+  genre: string;
+  isbn?: string;
+  issn?: string;
+  authorIds: string[];
+}
+
 export default function BookManagementPage() {
-  const [titles, setTitles] = useState<(Book | Magazine)[]>(mockTitles);
-  const [copies, setCopies] = useState<PhysicalCopy[]>(mockPhysicalCopies);
+  const [titles, setTitles] = useState<TitleWithStats[]>([]);
+  const [copies, setCopies] = useState<CopyDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
   const [genreFilter, setGenreFilter] = useState("All");
@@ -39,24 +65,47 @@ export default function BookManagementPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedBook, setSelectedBook] = useState<TitleWithStats | null>(null);
 
-  const titlesWithStats: TitleWithStats[] = useMemo(() => {
-    return titles.map((title) => ({
-      ...title,
-      type: "type" in title ? title.type : "book",
-      totalCopies: getTotalCopiesCount(title.id),
-      availableCopies: getAvailableCopiesCount(title.id),
-      avgRating: getAverageRating(title.id),
-      reviewCount: getReviewsByTitleId(title.id).length,
-      activeBorrows: mockBorrows.filter(
-        (b) =>
-          b.borrowState === "Active" &&
-          copies.find((c) => c.evidenceIdentifier === b.copyEvidenceIdentifier)?.titleId === title.id
-      ).length,
-    }));
-  }, [titles, copies]);
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [titlesRes, copiesRes] = await Promise.all([
+        apiGet<TitleListItemDto[]>("/api/inventory/titles"),
+        apiGet<CopyDto[]>("/api/inventory/copies"),
+      ]);
+      const mapped = titlesRes.map((t) => ({
+        id: t.id,
+        title: t.titleName,
+        description: "",
+        publicationDate: t.publicationDate,
+        pages: t.pages,
+        genre: t.genre,
+        coverImage: t.coverImage,
+        type: t.type.toLowerCase() as "book" | "magazine",
+        isbn: t.isbn,
+        issn: t.issn,
+        authors: t.authors,
+        totalCopies: t.totalCopies,
+        availableCopies: t.availableCopies,
+        avgRating: 0,
+        reviewCount: 0,
+        activeBorrows: 0,
+      }));
+      setTitles(mapped);
+      setCopies(copiesRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const filteredBooks = useMemo(() => {
-    return titlesWithStats.filter((book) => {
+    return titles.filter((book) => {
       const matchesSearch =
         searchQuery === "" ||
         book.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -72,13 +121,13 @@ export default function BookManagementPage() {
 
       return matchesSearch && matchesType && matchesGenre;
     });
-  }, [titlesWithStats, searchQuery, typeFilter, genreFilter]);
+  }, [titles, searchQuery, typeFilter, genreFilter]);
 
   const stats = useMemo(() => {
     const totalBooks = titles.filter((t) => t.type === "book").length;
     const totalMagazines = titles.filter((t) => t.type === "magazine").length;
     const totalCopies = copies.length;
-    const availableCopies = titles.reduce((sum, t) => sum + getAvailableCopiesCount(t.id), 0);
+    const availableCopies = titles.reduce((sum, t) => sum + t.availableCopies, 0);
     return {
       totalTitles: titles.length,
       totalBooks,
@@ -88,37 +137,116 @@ export default function BookManagementPage() {
     };
   }, [titles, copies]);
 
-  const handleSaveBook = (bookData: Partial<Book | Magazine>) => {
-    if (selectedBook) {
-      setTitles(titles.map((t) => (t.id === selectedBook.id ? { ...t, ...bookData } as Book | Magazine : t)));
+  const handleSaveBook = async (payload: BookPayload) => {
+    if (payload.id) {
+      const updated = await apiPut<TitleListItemDto>(`/api/inventory/titles/${payload.id}`, {
+        id: payload.id,
+        titleName: payload.titleName,
+        description: payload.description,
+        publicationDate: payload.publicationDate,
+        pages: payload.pages,
+        genre: payload.genre,
+        authorIds: payload.authorIds,
+      });
+      setTitles((prev) =>
+        prev.map((t) =>
+          t.id === updated.id
+            ? {
+                ...t,
+                title: updated.titleName,
+                genre: updated.genre,
+                publicationDate: updated.publicationDate,
+                pages: updated.pages,
+                authors: updated.authors,
+                type: updated.type.toLowerCase() as "book" | "magazine",
+                isbn: updated.isbn,
+                issn: updated.issn,
+              }
+            : t
+        )
+      );
     } else {
-      const newId = Math.max(...titles.map((t) => t.id), 0) + 1;
-      const newBook = { ...bookData, id: newId } as Book | Magazine;
-      setTitles([...titles, newBook]);
+      const endpoint = payload.type === "book" ? "/api/inventory/titles/books" : "/api/inventory/titles/magazines";
+      const created = await apiPost<TitleListItemDto>(endpoint, {
+        titleName: payload.titleName,
+        description: payload.description,
+        publicationDate: payload.publicationDate,
+        pages: payload.pages,
+        genre: payload.genre,
+        isbn: payload.isbn,
+        issn: payload.issn,
+        authorIds: payload.authorIds,
+      });
+      const mapped: TitleWithStats = {
+        id: created.id,
+        title: created.titleName,
+        description: payload.description,
+        genre: created.genre,
+        publicationDate: created.publicationDate,
+        pages: created.pages,
+        coverImage: created.coverImage,
+        type: created.type.toLowerCase() as "book" | "magazine",
+        isbn: created.isbn,
+        issn: created.issn,
+        authors: created.authors,
+        totalCopies: created.totalCopies,
+        availableCopies: created.availableCopies,
+        avgRating: 0,
+        reviewCount: 0,
+        activeBorrows: 0,
+      };
+      setTitles((prev) => [...prev, mapped]);
     }
   };
 
-  const handleDeleteBook = () => {
-    if (selectedBook) {
-      setTitles(titles.filter((t) => t.id !== selectedBook.id));
-      setCopies(copies.filter((c) => c.titleId !== selectedBook.id));
+  const handleDeleteBook = async () => {
+    if (!selectedBook) return;
+    try {
+      await apiDelete(`/api/inventory/titles/${selectedBook.id}`);
+      setTitles((prev) => prev.filter((t) => t.id !== selectedBook.id));
+      setCopies((prev) => prev.filter((c) => c.titleId !== selectedBook.id));
       setIsDeleteModalOpen(false);
       setSelectedBook(null);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete");
     }
   };
 
-  const handleAddCopy = (titleId: number, state: PhysicalCopyState) => {
-    const newCopy: PhysicalCopy = {
-      evidenceIdentifier: `copy-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      titleId,
-      purchaseDate: new Date().toISOString().split("T")[0],
-      state,
-    };
-    setCopies([...copies, newCopy]);
+  const handleAddCopy = async (titleId: string, state: CopyDto["state"]) => {
+    try {
+      const created = await apiPost<CopyDto>("/api/inventory/copies", {
+        titleId,
+        purchaseDate: new Date().toISOString(),
+        state,
+      });
+      setCopies((prev) => [...prev, created]);
+      setTitles((prev) =>
+        prev.map((t) =>
+          t.id === titleId ? { ...t, totalCopies: t.totalCopies + 1, availableCopies: state === "Available" ? t.availableCopies + 1 : t.availableCopies } : t
+        )
+      );
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to add copy");
+    }
   };
 
-  const handleDeleteCopy = (copyId: string) => {
-    setCopies(copies.filter((c) => c.evidenceIdentifier !== copyId));
+  const handleDeleteCopy = async (copyId: string) => {
+    try {
+      await apiDelete(`/api/inventory/copies/${copyId}`);
+      const copy = copies.find((c) => c.id === copyId);
+      setCopies((prev) => prev.filter((c) => c.id !== copyId));
+      if (copy) {
+        setTitles((prev) =>
+          prev.map((t) =>
+            t.id === copy.titleId
+              ? { ...t, totalCopies: Math.max(0, t.totalCopies - 1), availableCopies: copy.state === "Available" ? Math.max(0, t.availableCopies - 1) : t.availableCopies }
+              : t
+          )
+        );
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete copy");
+    }
   };
 
   const clearFilters = () => {
@@ -146,6 +274,22 @@ export default function BookManagementPage() {
     setSelectedBook(book);
     setIsDeleteModalOpen(true);
   };
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading...</div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error}</div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -198,7 +342,7 @@ export default function BookManagementPage() {
             label="Genre"
             value={genreFilter}
             onChange={setGenreFilter}
-            options={[{ label: "All Genres", value: "All" }, ...Object.values(Genre).map((g) => ({ label: g, value: g }))]}
+            options={[{ label: "All Genres", value: "All" }, ...Array.from(new Set(titles.map((t) => t.genre))).map((g) => ({ label: g, value: g }))]}
           />
         </FilterToolbar>
 

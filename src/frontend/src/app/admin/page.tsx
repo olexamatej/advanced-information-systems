@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { mockUsers, mockBorrows, mockFines, mockTitles, mockPhysicalCopies, BorrowState } from "@/lib/mockData";
+import { useEffect, useState } from "react";
+import { apiGet } from "@/lib/api/fetch";
 import {
   Shield,
   Users,
@@ -22,28 +22,60 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import { QuickActionCard } from "./components/QuickActionCard";
 import { ActivityItem } from "./components/ActivityItem";
 
-export default function AdminDashboard() {
-  const stats = useMemo(() => {
-    const totalUsers = mockUsers.length;
-    const bannedUsers = mockUsers.filter((u) => u.userBanned).length;
-    const unpaidFines = mockFines.filter((f) => !f.paid);
-    const totalUnpaidAmount = unpaidFines.reduce((sum, f) => sum + f.amount, 0);
-    const activeBorrows = mockBorrows.filter((b) => b.borrowState === BorrowState.ACTIVE).length;
-    const overdueBorrows = mockBorrows.filter(
-      (b) => b.borrowState === BorrowState.ACTIVE && new Date(b.dueDate) < new Date()
-    ).length;
+interface AdminDashboardDto {
+  totalUsers: number;
+  bannedUsers: number;
+  totalTitles: number;
+  totalCopies: number;
+  activeBorrows: number;
+  overdueBorrows: number;
+  unpaidFinesCount: number;
+  totalUnpaidAmount: number;
+}
 
-    return {
-      totalUsers,
-      bannedUsers,
-      totalUnpaidAmount,
-      unpaidCount: unpaidFines.length,
-      activeBorrows,
-      overdueBorrows,
-      totalBooks: mockTitles.length,
-      totalCopies: mockPhysicalCopies.length,
+export default function AdminDashboard() {
+  const [stats, setStats] = useState<AdminDashboardDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    apiGet<AdminDashboardDto>("/api/reports/admin-dashboard")
+      .then((data) => {
+        if (!cancelled) {
+          setStats(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load dashboard");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
   }, []);
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading dashboard...</div>
+      </main>
+    );
+  }
+
+  if (error || !stats) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error || "Something went wrong"}</div>
+      </main>
+    );
+  }
 
   const recentActivity = [
     { type: "user" as const, message: "User John Doe was banned", time: "2 hours ago", icon: Users },
@@ -62,7 +94,7 @@ export default function AdminDashboard() {
         badge={{ icon: Shield, text: "Administrator Access", variant: "admin" }}
         stats={
           <>
-            <HeroStatCard icon={AlertCircle} value={stats.unpaidCount} label="Unpaid Fines" color="red" />
+            <HeroStatCard icon={AlertCircle} value={stats.unpaidFinesCount} label="Unpaid Fines" color="red" />
             <HeroStatCard icon={Ban} value={stats.bannedUsers} label="Banned Users" color="red" />
           </>
         }
@@ -97,7 +129,7 @@ export default function AdminDashboard() {
             />
             <StatCard
               title="Collection"
-              value={stats.totalBooks}
+              value={stats.totalTitles}
               subtitle={`${stats.totalCopies} physical copies`}
               icon={Library}
               iconBgColor="bg-[#DCCFC2]/30"

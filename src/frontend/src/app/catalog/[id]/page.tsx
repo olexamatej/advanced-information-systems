@@ -1,25 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import {
-  getTitleById,
-  getReviewsByTitleId,
-  getAverageRating,
-  getTotalCopiesCount,
-  getAvailableCopiesCount,
-  isTitleAvailable,
-  createReservation,
-  cancelReservation,
-  hasActiveReservation,
-  getUserReservationForTitle,
-  getReservationQueuePosition,
-  getReservationExpiryDays,
-  isReservationExpired,
-  updateExpiredReservations,
-  Book,
-} from "@/lib/mockData";
+import { apiGet, apiPost } from "@/lib/api/fetch";
 import {
   ArrowLeft,
   ArrowRight,
@@ -43,10 +27,6 @@ import AvailabilityBar from "@/components/ui/AvailabilityBar";
 import InfoCard from "@/components/ui/InfoCard";
 import HeroBackground from "@/components/ui/HeroBackground";
 import ActionButton from "@/components/ui/ActionButton";
-import StarRating from "@/components/StarRating";
-import ReviewCard from "@/components/ReviewCard";
-
-const CURRENT_USER_ID = 1;
 
 // Back Navigation Component
 function BackNav() {
@@ -75,17 +55,14 @@ function BackNav() {
 function CoverImage({
   title,
   genre,
-  titleData,
+  type,
 }: {
   title: string;
   genre: string;
-  titleData: ReturnType<typeof getTitleById>;
+  type: "book" | "magazine";
 }) {
   const genreStyle = getGenreStyle(genre as any);
-  // Type assertion: all titles in mock data are Book or Magazine with type property
-  const typedTitle = titleData as unknown as { type: "book" | "magazine" } | undefined;
-  const isBook = typedTitle?.type === "book";
-  const type = isBook ? "book" : "magazine";
+  const isBook = type === "book";
 
   return (
     <div className="relative">
@@ -122,85 +99,86 @@ function CoverImage({
 // Reservation Panel Component
 function ReservationPanel({
   titleId,
-  isAvailable,
-  availableCopies,
-  totalCopies,
+  availability,
+  onReservationChange,
 }: {
-  titleId: number;
-  isAvailable: boolean;
-  availableCopies: number;
-  totalCopies: number;
+  titleId: string;
+  availability: {
+    availableCopies: number;
+    totalCopies: number;
+  } | null;
+  onReservationChange: () => Promise<void>;
 }) {
-  const [reservationState, setReservationState] = useState<{
-    hasReservation: boolean;
+  const [reservation, setReservation] = useState<{
+    id: string;
     queuePosition: number;
-    expiryDays: number;
-    reservationId?: number;
-  }>({ hasReservation: false, queuePosition: 0, expiryDays: 0 });
+    expiryDays?: number;
+  } | null>(null);
   const [isReserving, setIsReserving] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Check reservation status
-  useEffect(() => {
-    const existingReservation = getUserReservationForTitle(
-      CURRENT_USER_ID,
-      titleId
-    );
-    const isExpired = existingReservation
-      ? isReservationExpired(existingReservation)
-      : false;
-    const hasReservation =
-      hasActiveReservation(CURRENT_USER_ID, titleId) && !isExpired;
-    const queuePosition = getReservationQueuePosition(titleId, CURRENT_USER_ID);
-    const expiryDays =
-      existingReservation && !isExpired
-        ? getReservationExpiryDays(existingReservation)
-        : 0;
-
-    setReservationState({
-      hasReservation,
-      queuePosition,
-      expiryDays,
-      reservationId: existingReservation?.id,
-    });
-  }, [titleId]);
-
-  const handleReserve = () => {
-    setIsReserving(true);
-    setTimeout(() => {
-      const newReservation = createReservation(CURRENT_USER_ID, titleId);
-      const queuePosition = getReservationQueuePosition(
-        titleId,
-        CURRENT_USER_ID
+  const loadReservation = async () => {
+    try {
+      const data = await apiGet<any[]>(
+        "/api/account/reservations?state=Active"
       );
-      const expiryDays = getReservationExpiryDays(newReservation);
-
-      setReservationState({
-        hasReservation: true,
-        queuePosition,
-        expiryDays,
-        reservationId: newReservation.id,
-      });
-      setIsReserving(false);
-    }, 500);
-  };
-
-  const handleCancel = () => {
-    if (!reservationState.reservationId) return;
-    const success = cancelReservation(reservationState.reservationId);
-    if (success) {
-      setReservationState({
-        hasReservation: false,
-        queuePosition: 0,
-        expiryDays: 0,
-      });
-      setShowCancelConfirm(false);
+      const items = Array.isArray(data) ? data : [];
+      const existing = items.find((r: any) => r.titleId === titleId);
+      if (existing) {
+        setReservation({
+          id: existing.id,
+          queuePosition: existing.queuePosition ?? 0,
+        });
+      } else {
+        setReservation(null);
+      }
+    } catch {
+      // silently ignore reservation load errors
     }
   };
 
-  const queuePosition = getReservationQueuePosition(titleId);
+  useEffect(() => {
+    loadReservation();
+  }, [titleId]);
 
-  if (!reservationState.hasReservation) {
+  const handleReserve = async () => {
+    setIsReserving(true);
+    setError(null);
+    try {
+      const newReservation = await apiPost<any>("/api/reservations", {
+        titleId,
+      });
+      setReservation({
+        id: newReservation.id,
+        queuePosition: newReservation.queuePosition ?? 0,
+      });
+      await onReservationChange();
+    } catch (e: any) {
+      setError(e.message || "Failed to create reservation");
+    } finally {
+      setIsReserving(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!reservation?.id) return;
+    try {
+      await apiPost(`/api/reservations/${reservation.id}/cancel`);
+      setReservation(null);
+      setShowCancelConfirm(false);
+      await onReservationChange();
+    } catch (e: any) {
+      setError(e.message || "Failed to cancel reservation");
+    }
+  };
+
+  const isAvailable = (availability?.availableCopies ?? 0) > 0;
+  const availableCopies = availability?.availableCopies ?? 0;
+  const totalCopies = availability?.totalCopies ?? 0;
+
+  if (!reservation) {
     return (
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
         <div>
@@ -225,8 +203,9 @@ function ReservationPanel({
           <p className="text-white/50 text-sm">
             {isAvailable
               ? `${availableCopies} of ${totalCopies} copies available`
-              : `Join the queue • Position #${queuePosition}`}
+              : `Join the queue to be notified when a copy becomes available`}
           </p>
+          {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
         </div>
 
         <ActionButton
@@ -237,7 +216,7 @@ function ReservationPanel({
           size="lg"
           className="min-w-[200px]"
         >
-          {isAvailable ? "Reserve Now" : `Join Queue #${queuePosition}`}
+          {isAvailable ? "Reserve Now" : "Join Queue"}
         </ActionButton>
       </div>
     );
@@ -258,26 +237,18 @@ function ReservationPanel({
             Reserved
           </span>
           <p className="text-white/50 text-sm mt-1">
-            {reservationState.expiryDays > 0 ? (
+            {reservation.queuePosition > 1 ? (
               <>
-                Expires in{" "}
+                Queue position{" "}
                 <strong className="text-white/70">
-                  {reservationState.expiryDays} days
+                  #{reservation.queuePosition}
                 </strong>
               </>
             ) : (
-              <span className="text-[#C27B66]">Expires today</span>
-            )}
-            {reservationState.queuePosition > 1 && (
-              <>
-                {" "}
-                • Queue position{" "}
-                <strong className="text-white/70">
-                  #{reservationState.queuePosition}
-                </strong>
-              </>
+              <span>Your copy is being held</span>
             )}
           </p>
+          {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
         </div>
       </div>
 
@@ -311,13 +282,17 @@ function ReservationPanel({
 function MetadataSection({
   title,
 }: {
-  title: ReturnType<typeof getTitleById>;
+  title: {
+    type: "book" | "magazine";
+    isbn?: string;
+    issn?: string;
+    pages: number;
+    publicationDate: string;
+  } | null;
 }) {
   if (!title) return null;
-  // Type assertion: all titles have type property
-  const typedTitle = title as unknown as { type: "book" | "magazine"; isbn?: string; issn?: string; pages: number; publicationDate: string };
-  const isBook = typedTitle.type === "book";
-  const identifier = isBook ? typedTitle.isbn ?? "N/A" : typedTitle.issn ?? "N/A";
+  const isBook = title.type === "book";
+  const identifier = isBook ? title.isbn ?? "N/A" : title.issn ?? "N/A";
 
   return (
     <section>
@@ -399,49 +374,6 @@ function AvailabilitySection({
   );
 }
 
-// Reviews Section
-function ReviewsSection({
-  reviews,
-  averageRating,
-}: {
-  reviews: ReturnType<typeof getReviewsByTitleId>;
-  averageRating: number;
-}) {
-  return (
-    <section>
-      <div className="flex items-center justify-between mb-8">
-        <h2 className="font-[family-name:var(--font-heading)] text-2xl font-semibold text-[#2D3A31]">
-          Reader Reviews
-        </h2>
-        {averageRating > 0 && (
-          <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#E6E2DA] shadow-sm">
-            <span className="font-[family-name:var(--font-heading)] text-xl font-bold text-[#2D3A31]">
-              {averageRating.toFixed(1)}
-            </span>
-            <StarRating rating={Math.round(averageRating)} size="sm" />
-          </div>
-        )}
-      </div>
-
-      {reviews.length > 0 ? (
-        <div className="space-y-4">
-          {reviews.map((review, index) => (
-            <div key={review.id} className={index % 2 === 1 ? "md:translate-x-8" : ""}>
-              <ReviewCard review={review} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="text-center py-16 bg-white rounded-3xl border border-[#E6E2DA] border-dashed">
-          <p className="text-[#A89F91]">
-            No reviews yet. Be the first to review this work!
-          </p>
-        </div>
-      )}
-    </section>
-  );
-}
-
 // Sidebar Component
 function Sidebar({ genre }: { genre: string }) {
   return (
@@ -482,15 +414,15 @@ function Sidebar({ genre }: { genre: string }) {
 
       <div className="bg-gradient-to-br from-[#2D3A31] to-[#1A251E] rounded-3xl p-6 text-white">
         <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold mb-3">
-          About {genre}
+          About {genre || "this"}
         </h3>
         <p className="text-white/60 text-sm leading-relaxed">
-          Explore more works in the {genre.toLowerCase()} genre. Our collection
+          Explore more works in the {(genre || "this").toLowerCase()} genre. Our collection
           features carefully curated titles that represent the finest in this
           category.
         </p>
         <Link
-          href={`/catalog?genre=${encodeURIComponent(genre)}`}
+          href={genre ? `/catalog?genre=${encodeURIComponent(genre)}` : "/catalog"}
           className="inline-flex items-center gap-2 mt-4 text-[#8C9A84] text-sm font-medium hover:text-white transition-colors duration-300 group"
         >
           View similar works
@@ -533,28 +465,63 @@ function NotFound() {
 // Main Page Component
 export default function BookDetailPage() {
   const params = useParams();
-  const titleId = parseInt(params.id as string);
+  const titleId = params.id as string;
+
+  const [title, setTitle] = useState<any>(null);
+  const [availability, setAvailability] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTitleDetail = async (showLoader = false) => {
+    if (!titleId) {
+      return;
+    }
+
+    if (showLoader) {
+      setLoading(true);
+    }
+
+    setError(null);
+
+    try {
+      const [titleData, availabilityData] = await Promise.all([
+        apiGet<any>(`/api/catalog/titles/${titleId}`),
+        apiGet<any>(`/api/catalog/titles/${titleId}/availability`),
+      ]);
+
+      setTitle({
+        ...titleData,
+        title: titleData.titleName,
+        type: (titleData.type || "").toLowerCase() as "book" | "magazine",
+      });
+      setAvailability(availabilityData);
+    } catch {
+      setError("Failed to load title details");
+    } finally {
+      if (showLoader) {
+        setLoading(false);
+      }
+    }
+  };
 
   useEffect(() => {
-    updateExpiredReservations();
-  }, []);
+    void loadTitleDetail(true);
+  }, [titleId]);
 
-  const title = useMemo(() => getTitleById(titleId), [titleId]);
-  const reviews = useMemo(() => getReviewsByTitleId(titleId), [titleId]);
-  const averageRating = useMemo(() => getAverageRating(titleId), [titleId]);
-  const totalCopies = useMemo(() => getTotalCopiesCount(titleId), [titleId]);
-  const availableCopies = useMemo(
-    () => getAvailableCopiesCount(titleId),
-    [titleId]
-  );
-  const isAvailable = useMemo(() => isTitleAvailable(titleId), [titleId]);
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-[#E6E2DA] border-t-[#8C9A84] rounded-full animate-spin" />
+      </main>
+    );
+  }
 
-  if (!title) {
+  if (error || !title) {
     return <NotFound />;
   }
 
   const authorNames = title.authors
-    .map((a) => `${a.name} ${a.surname}`)
+    .map((a: any) => `${a.name} ${a.surname}`)
     .join(", ");
 
   return (
@@ -571,21 +538,13 @@ export default function BookDetailPage() {
               <CoverImage
                 title={title.title}
                 genre={title.genre}
-                titleData={title}
+                type={title.type}
               />
             </div>
 
             <div className="lg:col-span-8">
               <div className="flex flex-wrap items-center gap-3 mb-6">
-                <GenreBadge genre={title.genre} />
-                {averageRating > 0 && (
-                  <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-sm border border-white/20">
-                    <StarRating rating={Math.round(averageRating)} size="sm" />
-                    <span className="text-white/90 text-sm font-medium">
-                      {averageRating.toFixed(1)} ({reviews.length} reviews)
-                    </span>
-                  </div>
-                )}
+                <GenreBadge genre={title.genre as any} />
               </div>
 
               <h1 className="font-[family-name:var(--font-heading)] text-3xl md:text-4xl lg:text-5xl text-white mb-4 leading-tight">
@@ -604,9 +563,8 @@ export default function BookDetailPage() {
               <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-6 lg:p-8">
                 <ReservationPanel
                   titleId={titleId}
-                  isAvailable={isAvailable}
-                  availableCopies={availableCopies}
-                  totalCopies={totalCopies}
+                  availability={availability}
+                  onReservationChange={() => loadTitleDetail(false)}
                 />
               </div>
             </div>
@@ -620,12 +578,11 @@ export default function BookDetailPage() {
           <div className="lg:col-span-2 space-y-12">
             <MetadataSection title={title} />
             <AvailabilitySection
-              isAvailable={isAvailable}
-              availableCopies={availableCopies}
-              totalCopies={totalCopies}
+              isAvailable={(availability?.availableCopies ?? 0) > 0}
+              availableCopies={availability?.availableCopies ?? 0}
+              totalCopies={availability?.totalCopies ?? 0}
               genre={title.genre}
             />
-            <ReviewsSection reviews={reviews} averageRating={averageRating} />
           </div>
 
           <div className="lg:col-span-1">

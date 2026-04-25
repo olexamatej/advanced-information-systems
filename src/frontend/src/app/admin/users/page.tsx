@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { mockUsers, mockBorrows, mockFines, BorrowState, FineType, User, Fine, UserRole } from "@/lib/mockData";
+import { useEffect, useMemo, useState } from "react";
+import { apiGet, apiPost, apiPut } from "@/lib/api/fetch";
 import { Users, Search, Plus, Shield, UserCheck, UserX, Ban, CheckCircle, DollarSign, BookOpen, ShieldCheck, Briefcase, User as UserIcon } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
@@ -10,22 +10,42 @@ import { ModalForm } from "@/components/ui/Modal";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 
-interface UserWithStats extends User {
+type Guid = string;
+
+interface UserDto {
+  id: Guid;
+  name: string;
+  surname: string;
+  email: string | null;
+  userBanned: boolean;
+  roles: string[];
+}
+
+interface UserWithStatsDto extends UserDto {
   activeBorrows: number;
   totalBorrows: number;
-  totalFines: number;
+  overdueBorrows: number;
+  activeReservations: number;
   unpaidFines: number;
   unpaidAmount: number;
 }
 
-const roleConfig = {
-  [UserRole.CUSTOMER]: { icon: UserIcon, color: "bg-[#8C9A84]/10 text-[#8C9A84]", label: "Customer" },
-  [UserRole.EMPLOYEE]: { icon: Briefcase, color: "bg-blue-100 text-blue-700", label: "Employee" },
-  [UserRole.ADMIN]: { icon: ShieldCheck, color: "bg-[#C27B66]/10 text-[#C27B66]", label: "Admin" },
+
+
+interface RoleDto {
+  id: Guid;
+  name: string;
+}
+
+const roleConfig: Record<string, { icon: typeof UserIcon; color: string; label: string }> = {
+  Customer: { icon: UserIcon, color: "bg-[#8C9A84]/10 text-[#8C9A84]", label: "Customer" },
+  Employee: { icon: Briefcase, color: "bg-blue-100 text-blue-700", label: "Employee" },
+  Admin: { icon: ShieldCheck, color: "bg-[#C27B66]/10 text-[#C27B66]", label: "Admin" },
 };
 
-function UserCard({ user, onToggleBan, onAddFine, onChangeRole }: { user: UserWithStats; onToggleBan: (id: number) => void; onAddFine: (user: UserWithStats) => void; onChangeRole: (user: UserWithStats) => void }) {
-  const roleStyle = roleConfig[user.role];
+function UserCard({ user, onToggleBan, onAddFine, onChangeRole }: { user: UserWithStatsDto; onToggleBan: (id: string) => void; onAddFine: (user: UserWithStatsDto) => void; onChangeRole: (user: UserWithStatsDto) => void }) {
+  const primaryRole = user.roles[0] ?? "Customer";
+  const roleStyle = roleConfig[primaryRole] ?? roleConfig["Customer"];
   const RoleIcon = roleStyle.icon;
 
   return (
@@ -67,8 +87,10 @@ function UserCard({ user, onToggleBan, onAddFine, onChangeRole }: { user: UserWi
 }
 
 export default function AdminUserManagementPage() {
-  const [users, setUsers] = useState<User[]>(mockUsers);
-  const [fines, setFines] = useState<Fine[]>(mockFines);
+  const [users, setUsers] = useState<UserWithStatsDto[]>([]);
+  const [roles, setRoles] = useState<RoleDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [roleFilter, setRoleFilter] = useState("All");
@@ -76,67 +98,128 @@ export default function AdminUserManagementPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isFineOpen, setIsFineOpen] = useState(false);
   const [isRoleOpen, setIsRoleOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<UserWithStats | null>(null);
-  const [newUser, setNewUser] = useState({ name: "", surname: "", email: "", role: UserRole.CUSTOMER });
-  const [newFine, setNewFine] = useState({ amount: "", type: FineType.OVERDUE, description: "" });
-  const [newRole, setNewRole] = useState<UserRole>(UserRole.CUSTOMER);
+  const [selectedUser, setSelectedUser] = useState<UserWithStatsDto | null>(null);
+  const [newUser, setNewUser] = useState({ name: "", surname: "", email: "", password: "", role: "" });
+  const [newFine, setNewFine] = useState({ amount: "", type: "LateFee", description: "", borrowId: "" });
+  const [newRole, setNewRole] = useState("Customer");
 
-  const usersWithStats: UserWithStats[] = useMemo(() => {
-    return users.map((user) => {
-      const userBorrows = mockBorrows.filter((b) => b.userId === user.id);
-      const userFines = fines.filter((f) => {
-        const fineBorrow = mockBorrows.find((b) => b.id === f.borrowId);
-        return fineBorrow?.userId === user.id;
-      });
-      const unpaidFines = userFines.filter((f) => !f.paid);
-      return { ...user, activeBorrows: userBorrows.filter((b) => b.borrowState === BorrowState.ACTIVE).length, totalBorrows: userBorrows.length, totalFines: userFines.length, unpaidFines: unpaidFines.length, unpaidAmount: unpaidFines.reduce((sum, f) => sum + f.amount, 0) };
-    });
-  }, [users, fines]);
+  const fetchUsers = async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (searchQuery) params.set("search", searchQuery);
+      if (statusFilter === "Active") params.set("banned", "false");
+      if (statusFilter === "Banned") params.set("banned", "true");
+      if (roleFilter !== "All") params.set("role", roleFilter);
+      params.set("page", "1");
+      params.set("pageSize", "1000");
+      const data = await apiGet<UserWithStatsDto[]>(`/api/users?${params.toString()}`);
+      setUsers(Array.isArray(data) ? data : []);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load users");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const filteredUsers = useMemo(() => {
-    return usersWithStats.filter((user) => {
-      const matchesSearch = searchQuery === "" || user.name.toLowerCase().includes(searchQuery.toLowerCase()) || user.surname.toLowerCase().includes(searchQuery.toLowerCase()) || user.email.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === "All" || (statusFilter === "Active" && !user.userBanned) || (statusFilter === "Banned" && user.userBanned);
-      const matchesRole = roleFilter === "All" || user.role === roleFilter;
-      return matchesSearch && matchesStatus && matchesRole;
-    });
-  }, [usersWithStats, searchQuery, statusFilter, roleFilter]);
+  const fetchRoles = async () => {
+    try {
+      const data = await apiGet<RoleDto[]>("/api/roles");
+      setRoles(data);
+      if (data.length > 0 && !newUser.role) {
+        setNewUser((prev) => ({ ...prev, role: data[0].name }));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    fetchRoles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, statusFilter, roleFilter]);
+
+  const filteredUsers = users;
 
   const stats = useMemo(() => {
     const activeUsers = users.filter((u) => !u.userBanned).length;
     const bannedUsers = users.filter((u) => u.userBanned).length;
-    const customers = users.filter((u) => u.role === UserRole.CUSTOMER).length;
-    const employees = users.filter((u) => u.role === UserRole.EMPLOYEE).length;
-    const admins = users.filter((u) => u.role === UserRole.ADMIN).length;
+    const customers = users.filter((u) => u.roles.includes("Customer")).length;
+    const employees = users.filter((u) => u.roles.includes("Employee")).length;
+    const admins = users.filter((u) => u.roles.includes("Admin")).length;
     return { totalUsers: users.length, activeUsers, bannedUsers, customers, employees, admins };
   }, [users]);
 
-  const handleCreateUser = () => {
-    const user: User = { id: Math.max(...users.map((u) => u.id), 0) + 1, name: newUser.name, surname: newUser.surname, email: newUser.email, passwordHash: "hashed", userBanned: false, role: newUser.role };
-    setUsers([...users, user]);
-    setNewUser({ name: "", surname: "", email: "", role: UserRole.CUSTOMER });
-    setIsCreateOpen(false);
+  const handleCreateUser = async () => {
+    try {
+      await apiPost<UserDto>("/api/users", {
+        name: newUser.name,
+        surname: newUser.surname,
+        email: newUser.email,
+        password: newUser.password,
+        roleNames: newUser.role ? [newUser.role] : undefined,
+      });
+      setNewUser({ name: "", surname: "", email: "", password: "", role: roles[0]?.name ?? "Customer" });
+      setIsCreateOpen(false);
+      await fetchUsers();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to create user");
+    }
   };
 
-  const handleToggleBan = (userId: number) => {
-    setUsers(users.map((u) => (u.id === userId ? { ...u, userBanned: !u.userBanned } : u)));
+  const handleToggleBan = async (userId: string) => {
+    try {
+      const user = users.find((u) => u.id === userId);
+      if (!user) return;
+      if (user.userBanned) {
+        await apiPost<UserDto>(`/api/users/${userId}/unban`);
+      } else {
+        await apiPost<UserDto>(`/api/users/${userId}/ban`);
+      }
+      await fetchUsers();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to update ban status");
+    }
   };
 
-  const handleChangeRole = () => {
+  const handleChangeRole = async () => {
     if (!selectedUser) return;
-    setUsers(users.map((u) => (u.id === selectedUser.id ? { ...u, role: newRole } : u)));
-    setIsRoleOpen(false);
+    try {
+      await apiPut<UserDto>(`/api/users/${selectedUser.id}/roles`, { roleNames: [newRole] });
+      setIsRoleOpen(false);
+      await fetchUsers();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to change role");
+    }
   };
 
-  const handleAddFine = () => {
+  const handleAddFine = async () => {
     if (!selectedUser) return;
-    const fine: Fine = { id: Math.max(...fines.map((f) => f.id), 0) + 1, borrowId: 0, amount: parseFloat(newFine.amount), paid: false, payDate: null, fineType: newFine.type, description: newFine.description };
-    setFines([...fines, fine]);
-    setNewFine({ amount: "", type: FineType.OVERDUE, description: "" });
-    setIsFineOpen(false);
+    try {
+      await apiPost("/api/fines", {
+        userId: selectedUser.id,
+        borrowId: newFine.borrowId,
+        amount: parseFloat(newFine.amount),
+        fineType: newFine.type,
+        description: newFine.description || undefined,
+      });
+      setNewFine({ amount: "", type: "LateFee", description: "", borrowId: "" });
+      setIsFineOpen(false);
+      await fetchUsers();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to add fine");
+    }
   };
 
   const clearFilters = () => { setSearchQuery(""); setStatusFilter("All"); setRoleFilter("All"); };
+
+  const roleOptions = [{ label: "All Roles", value: "All" }, ...roles.map((r) => ({ label: r.name, value: r.name }))];
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -146,23 +229,37 @@ export default function AdminUserManagementPage() {
         <FilterToolbar searchValue={searchQuery} onSearchChange={setSearchQuery} searchPlaceholder="Search by name or email..." showFilters={showFilters} onToggleFilters={() => setShowFilters(!showFilters)} onClear={clearFilters} hasFilters={searchQuery !== "" || statusFilter !== "All" || roleFilter !== "All"}
           actionButton={<button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2 px-5 py-3 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"><Plus className="w-4 h-4" strokeWidth={1.5} />Create User</button>}>
           <FilterSelect label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ label: "All Users", value: "All" }, { label: "Active", value: "Active" }, { label: "Banned", value: "Banned" }]} />
-          <FilterSelect label="Role" value={roleFilter} onChange={setRoleFilter} options={[{ label: "All Roles", value: "All" }, ...Object.values(UserRole).map((r) => ({ label: r, value: r }))]} />
+          <FilterSelect label="Role" value={roleFilter} onChange={setRoleFilter} options={roleOptions} />
         </FilterToolbar>
-        <SectionHeader title={`Users (${filteredUsers.length})`} icon={Users} />
-        {filteredUsers.length === 0 ? <EmptyState icon={Users} title="No users found" description="Try adjusting your search or filter criteria." action={<button onClick={clearFilters} className="px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all">Clear Filters</button>} /> : <div className="space-y-4">{filteredUsers.map((user) => <UserCard key={user.id} user={user} onToggleBan={handleToggleBan} onAddFine={(u) => { setSelectedUser(u); setIsFineOpen(true); }} onChangeRole={(u) => { setSelectedUser(u); setNewRole(u.role); setIsRoleOpen(true); }} />)}</div>}
+        {loading && <div className="text-[#A89F91] py-8">Loading users...</div>}
+        {error && <div className="text-[#C27B66] py-8">{error}</div>}
+        {!loading && !error && (
+          <>
+            <SectionHeader title={`Users (${filteredUsers.length})`} icon={Users} />
+            {filteredUsers.length === 0 ? <EmptyState icon={Users} title="No users found" description="Try adjusting your search or filter criteria." action={<button onClick={clearFilters} className="px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all">Clear Filters</button>} /> : <div className="space-y-4">{filteredUsers.map((user) => <UserCard key={user.id} user={user} onToggleBan={handleToggleBan} onAddFine={(u) => { setSelectedUser(u); setIsFineOpen(true); }} onChangeRole={(u) => { setSelectedUser(u); setNewRole(u.roles[0] ?? "Customer"); setIsRoleOpen(true); }} />)}</div>}
+          </>
+        )}
       </div>
       <ModalForm isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Create New User" onSubmit={(e) => { e.preventDefault(); handleCreateUser(); }} submitLabel="Create User">
         <div className="grid grid-cols-2 gap-4"><input type="text" placeholder="First Name" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required /><input type="text" placeholder="Last Name" value={newUser.surname} onChange={(e) => setNewUser({ ...newUser, surname: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required /></div>
         <input type="email" placeholder="Email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />
-        <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50">{Object.values(UserRole).map((r) => <option key={r} value={r}>{r}</option>)}</select>
+        <input type="password" placeholder="Password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />
+        <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required>
+          {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+        </select>
       </ModalForm>
       <ModalForm isOpen={isRoleOpen} onClose={() => setIsRoleOpen(false)} title={`Change Role - ${selectedUser?.name} ${selectedUser?.surname}`} onSubmit={(e) => { e.preventDefault(); handleChangeRole(); }} submitLabel="Change Role">
-        <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center"><p className="text-sm text-[#A89F91]">Current Role</p><p className="text-xl font-bold text-[#2D3A31]">{selectedUser?.role}</p></div>
-        <select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50">{Object.values(UserRole).map((r) => <option key={r} value={r}>{r}</option>)}</select>
+        <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center"><p className="text-sm text-[#A89F91]">Current Role</p><p className="text-xl font-bold text-[#2D3A31]">{selectedUser?.roles[0] ?? "Customer"}</p></div>
+        <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50">
+          {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+        </select>
       </ModalForm>
       <ModalForm isOpen={isFineOpen} onClose={() => setIsFineOpen(false)} title={`Add Fine - ${selectedUser?.name} ${selectedUser?.surname}`} onSubmit={(e) => { e.preventDefault(); handleAddFine(); }} submitLabel="Add Fine">
+        <input type="text" placeholder="Borrow ID" value={newFine.borrowId} onChange={(e) => setNewFine({ ...newFine, borrowId: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />
         <input type="number" step="0.01" placeholder="Amount ($)" value={newFine.amount} onChange={(e) => setNewFine({ ...newFine, amount: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />
-        <select value={newFine.type} onChange={(e) => setNewFine({ ...newFine, type: e.target.value as FineType })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50">{Object.values(FineType).map((t) => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={newFine.type} onChange={(e) => setNewFine({ ...newFine, type: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50">
+          {["LateFee", "DamageFee", "LostItem", "Other"].map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
         <input type="text" placeholder="Description" value={newFine.description} onChange={(e) => setNewFine({ ...newFine, description: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50" required />
       </ModalForm>
     </main>

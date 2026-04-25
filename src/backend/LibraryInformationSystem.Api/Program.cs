@@ -35,7 +35,7 @@ var dalOptions = new DALOptions
 {
     ConnectionString = connectionString,
     DbContextOptionsBuilder = options => options.UseNpgsql(connectionString),
-    SeedData = false,
+    SeedData = true,
 };
 builder.Services.AddSingleton(dalOptions);
 builder.Services.AddInstaller<DALInstaller>(dalOptions);

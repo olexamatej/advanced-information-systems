@@ -3,18 +3,25 @@
 import { useState } from "react";
 import { Book, User, Calendar } from "lucide-react";
 import { ModalForm } from "@/components/ui/Modal";
-import { PhysicalCopyState } from "@/lib/mockData";
 import { BorrowWithDetails } from "./types";
+
+type ReturnState = "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged";
+
+const RETURN_STATES: { value: ReturnState; label: string }[] = [
+  { value: "ReturnedOnTime", label: "Good Condition" },
+  { value: "ReturnedLate", label: "Returned Late" },
+  { value: "ReturnedDamaged", label: "Damaged" },
+];
 
 interface ReturnModalProps {
   isOpen: boolean;
   onClose: () => void;
   borrow: BorrowWithDetails | null;
-  onSubmit: (borrowId: number, returnState: PhysicalCopyState) => void;
+  onSubmit: (borrowId: string, returnState: ReturnState) => void;
 }
 
 export function ReturnModal({ isOpen, onClose, borrow, onSubmit }: ReturnModalProps) {
-  const [returnState, setReturnState] = useState<PhysicalCopyState>(PhysicalCopyState.GOOD);
+  const [returnState, setReturnState] = useState<ReturnState>("ReturnedOnTime");
 
   if (!borrow) return null;
 
@@ -53,19 +60,19 @@ export function ReturnModal({ isOpen, onClose, borrow, onSubmit }: ReturnModalPr
 
       <div>
         <label className="block text-sm font-medium text-[#2D3A31] mb-3">Return Condition</label>
-        <div className="grid grid-cols-2 gap-3">
-          {Object.values(PhysicalCopyState).map((state) => (
+        <div className="grid grid-cols-1 gap-3">
+          {RETURN_STATES.map((state) => (
             <button
-              key={state}
+              key={state.value}
               type="button"
-              onClick={() => setReturnState(state)}
+              onClick={() => setReturnState(state.value)}
               className={`py-3 px-4 rounded-xl border text-sm font-medium transition-all ${
-                returnState === state
+                returnState === state.value
                   ? "bg-[#2D3A31] border-[#2D3A31] text-white"
                   : "border-[#E6E2DA] text-[#2D3A31] hover:bg-[#F9F8F4]"
               }`}
             >
-              {state}
+              {state.label}
             </button>
           ))}
         </div>

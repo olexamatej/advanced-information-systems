@@ -1,15 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import {
-  mockTitles,
-  getTotalCopiesCount,
-  getAvailableCopiesCount,
-  isTitleAvailable,
-  getAverageRating,
-  Genre,
-} from "@/lib/mockData";
+import { apiGet } from "@/lib/api/fetch";
 import {
   Search,
   BookOpen,
@@ -22,7 +15,6 @@ import {
   Leaf,
   Library,
   ArrowRight,
-  Star,
 } from "lucide-react";
 import { getGenreStyle, svgPatterns } from "@/lib/theme";
 import GenreBadge from "@/components/ui/GenreBadge";
@@ -34,7 +26,19 @@ import EmptyState from "@/components/ui/EmptyState";
 import TitleMeta from "@/components/ui/TitleMeta";
 import HeroBackground from "@/components/ui/HeroBackground";
 
-const genres = Object.values(Genre);
+interface CatalogTitle {
+  id: string;
+  type: "book" | "magazine";
+  title: string;
+  publicationDate: string;
+  pages: number;
+  genre: string;
+  description: string | null;
+  authors: { name: string; surname: string }[];
+  totalCopies: number;
+  availableCopies: number;
+  activeReservations: number;
+}
 
 // Stats Component
 function CatalogStats({
@@ -79,12 +83,14 @@ function CatalogStats({
 function FilterPanel({
   selectedGenre,
   selectedType,
+  genres,
   onGenreChange,
   onTypeChange,
   onClear,
 }: {
   selectedGenre: string;
   selectedType: string;
+  genres: string[];
   onGenreChange: (genre: string) => void;
   onTypeChange: (type: string) => void;
   onClear: () => void;
@@ -149,16 +155,15 @@ function GridCard({
   isHovered,
   onHover,
 }: {
-  title: (typeof mockTitles)[0];
+  title: CatalogTitle;
   index: number;
   isHovered: boolean;
-  onHover: (id: number | null) => void;
+  onHover: (id: string | null) => void;
 }) {
-  const totalCopies = getTotalCopiesCount(title.id);
-  const availableCopies = getAvailableCopiesCount(title.id);
-  const isAvailable = isTitleAvailable(title.id);
-  const genreStyle = getGenreStyle(title.genre);
-  const avgRating = getAverageRating(title.id);
+  const totalCopies = title.totalCopies;
+  const availableCopies = title.availableCopies;
+  const isAvailable = availableCopies > 0;
+  const genreStyle = getGenreStyle(title.genre as any);
   const isEven = index % 2 === 0;
 
   return (
@@ -212,16 +217,7 @@ function GridCard({
       {/* Content */}
       <div className="p-6">
         <div className="flex items-center gap-2 mb-3">
-          <GenreBadge genre={title.genre} />
-          {avgRating > 0 && (
-            <span className="flex items-center gap-1 text-xs text-[#A89F91]">
-              <Star
-                className="w-3 h-3 fill-[#C27B66] text-[#C27B66]"
-                strokeWidth={1.5}
-              />
-              {avgRating.toFixed(1)}
-            </span>
-          )}
+          <GenreBadge genre={title.genre as any} />
         </div>
 
         <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold text-[#2D3A31] line-clamp-2 leading-tight mb-3">
@@ -232,7 +228,7 @@ function GridCard({
           {title.description}
         </p>
 
-        <TitleMeta title={title} showPages />
+        <TitleMeta title={title as any} showPages />
 
         <div className="mt-5 pt-5 border-t border-[#E6E2DA]">
           <AvailabilityBar
@@ -246,12 +242,11 @@ function GridCard({
 }
 
 // List Card Component
-function ListCard({ title }: { title: (typeof mockTitles)[0] }) {
-  const totalCopies = getTotalCopiesCount(title.id);
-  const availableCopies = getAvailableCopiesCount(title.id);
-  const isAvailable = isTitleAvailable(title.id);
-  const genreStyle = getGenreStyle(title.genre);
-  const avgRating = getAverageRating(title.id);
+function ListCard({ title }: { title: CatalogTitle }) {
+  const totalCopies = title.totalCopies;
+  const availableCopies = title.availableCopies;
+  const isAvailable = availableCopies > 0;
+  const genreStyle = getGenreStyle(title.genre as any);
 
   return (
     <Link
@@ -268,17 +263,8 @@ function ListCard({ title }: { title: (typeof mockTitles)[0] }) {
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <TypeBadge type={title.type} />
-              <GenreBadge genre={title.genre} />
+              <GenreBadge genre={title.genre as any} />
               <AvailabilityBadge isAvailable={isAvailable} />
-              {avgRating > 0 && (
-                <span className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[#F2E6DE] text-[#8B5A4A]">
-                  <Star
-                    className="w-3 h-3 fill-[#C27B66] text-[#C27B66]"
-                    strokeWidth={1.5}
-                  />
-                  {avgRating.toFixed(1)}
-                </span>
-              )}
             </div>
 
             <h3 className="font-[family-name:var(--font-heading)] text-xl font-semibold text-[#2D3A31] mb-2">
@@ -289,7 +275,7 @@ function ListCard({ title }: { title: (typeof mockTitles)[0] }) {
               {title.description}
             </p>
 
-            <TitleMeta title={title} compact />
+            <TitleMeta title={title as any} compact />
           </div>
 
           <div className="flex items-center gap-6 sm:border-l sm:border-[#E6E2DA] sm:pl-6">
@@ -362,40 +348,55 @@ export default function CatalogPage() {
   const [selectedType, setSelectedType] = useState<string>("All");
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<string | null>(null);
 
-  const filteredTitles = useMemo(() => {
-    return mockTitles.filter((title) => {
-      const matchesSearch =
-        searchQuery === "" ||
-        title.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        title.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        title.authors.some(
-          (a) =>
-            a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            a.surname.toLowerCase().includes(searchQuery.toLowerCase())
-        );
+  const [titles, setTitles] = useState<CatalogTitle[]>([]);
+  const [genres, setGenres] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-      const matchesGenre =
-        selectedGenre === "All" || title.genre === selectedGenre;
+  // Load catalog metadata
+  useEffect(() => {
+    apiGet<{ genres: string[] }>("/api/catalog/meta")
+      .then((data) => setGenres(data.genres))
+      .catch(() => setError("Failed to load catalog metadata"));
+  }, []);
 
-      const matchesType =
-        selectedType === "All" || title.type === selectedType;
+  // Load titles with filters
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
 
-      return matchesSearch && matchesGenre && matchesType;
-    });
+    const params = new URLSearchParams();
+    if (searchQuery) params.set("search", searchQuery);
+    if (selectedGenre !== "All") params.set("genre", selectedGenre);
+    if (selectedType !== "All")
+      params.set("type", selectedType === "book" ? "Book" : "Magazine");
+    params.set("pageSize", "1000");
+
+    apiGet<any>(`/api/catalog/titles?${params.toString()}`)
+      .then((data) => {
+        const items = Array.isArray(data) ? data : data?.items ?? [];
+        const mapped: CatalogTitle[] = items.map((item: any) => ({
+          ...item,
+          title: item.titleName,
+          type: item.type.toLowerCase() as "book" | "magazine",
+        }));
+        setTitles(mapped);
+        setLoading(false);
+      })
+      .catch(() => {
+        setError("Failed to load titles");
+        setLoading(false);
+      });
   }, [searchQuery, selectedGenre, selectedType]);
 
   const stats = useMemo(() => {
-    const totalBooks = filteredTitles.filter((t) => t.type === "book").length;
-    const totalMagazines = filteredTitles.filter(
-      (t) => t.type === "magazine"
-    ).length;
-    const availableCount = filteredTitles.filter((t) =>
-      isTitleAvailable(t.id)
-    ).length;
+    const totalBooks = titles.filter((t) => t.type === "book").length;
+    const totalMagazines = titles.filter((t) => t.type === "magazine").length;
+    const availableCount = titles.filter((t) => t.availableCopies > 0).length;
     return { totalBooks, totalMagazines, availableCount };
-  }, [filteredTitles]);
+  }, [titles]);
 
   const clearFilters = () => {
     setSearchQuery("");
@@ -454,7 +455,7 @@ export default function CatalogPage() {
                   </button>
                 )}
                 <div className="hidden sm:flex px-5 py-2 mr-2 bg-[#DCCFC2]/50 rounded-full text-sm text-[#6B6258]">
-                  {filteredTitles.length} works
+                  {titles.length} works
                 </div>
               </div>
             </div>
@@ -467,7 +468,7 @@ export default function CatalogPage() {
         <div className="max-w-7xl mx-auto px-6 py-5">
           <div className="flex flex-wrap items-center justify-between gap-6">
             <CatalogStats
-              total={filteredTitles.length}
+              total={titles.length}
               books={stats.totalBooks}
               magazines={stats.totalMagazines}
               available={stats.availableCount}
@@ -500,6 +501,7 @@ export default function CatalogPage() {
             <FilterPanel
               selectedGenre={selectedGenre}
               selectedType={selectedType}
+              genres={genres}
               onGenreChange={setSelectedGenre}
               onTypeChange={setSelectedType}
               onClear={() => {
@@ -513,7 +515,25 @@ export default function CatalogPage() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
-        {filteredTitles.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-24">
+            <div className="w-10 h-10 border-4 border-[#E6E2DA] border-t-[#8C9A84] rounded-full animate-spin" />
+          </div>
+        ) : error ? (
+          <EmptyState
+            icon={XCircle}
+            title="Something went wrong"
+            description={error}
+            action={
+              <button
+                onClick={() => window.location.reload()}
+                className="px-8 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 hover:shadow-lg"
+              >
+                Retry
+              </button>
+            }
+          />
+        ) : titles.length === 0 ? (
           <EmptyState
             icon={Search}
             title="No works found"
@@ -529,7 +549,7 @@ export default function CatalogPage() {
           />
         ) : viewMode === "grid" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-            {filteredTitles.map((title, index) => (
+            {titles.map((title, index) => (
               <GridCard
                 key={title.id}
                 title={title}
@@ -541,7 +561,7 @@ export default function CatalogPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredTitles.map((title) => (
+            {titles.map((title) => (
               <ListCard key={title.id} title={title} />
             ))}
           </div>

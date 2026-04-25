@@ -1,48 +1,94 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { mockUsers, mockBorrows, mockFines, mockPhysicalCopies, getTitleById, BorrowState } from "@/lib/mockData";
-import { Users, Search, UserCheck, UserX, BookOpen, DollarSign } from "lucide-react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Users, UserCheck, UserX, BookOpen, DollarSign } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { UserWithStats, BorrowWithDetails } from "./components/types";
+import { apiGet } from "@/lib/api/fetch";
+import { UserWithStats } from "./components/types";
 import { UserCard } from "./components/UserCard";
 import { UserDetailsModal } from "./components/UserDetailsModal";
 
+interface UserDto {
+  id: string;
+  name: string;
+  surname: string;
+  email: string;
+  userBanned: boolean;
+  roles: string[];
+}
+
+interface BorrowDto {
+  id: string;
+  userId: string;
+  physicalCopyId: string;
+  borrowTimeStamp: string;
+  dueDate: string;
+  borrowState: string;
+  returnState: string;
+}
+
+interface FineDto {
+  id: string;
+  borrowId: string;
+  userId: string;
+  amount: number;
+  paid: boolean;
+}
+
 export default function EmployeeUserManagementPage() {
-  const [borrows, setBorrows] = useState(mockBorrows);
+  const [users, setUsers] = useState<UserWithStats[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserWithStats | null>(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
 
-  const usersWithStats: UserWithStats[] = useMemo(() => {
-    return mockUsers.map((user) => {
-      const userBorrows = borrows.filter((b) => b.userId === user.id);
-      const userFines = mockFines.filter((f) => {
-        const fineBorrow = borrows.find((b) => b.id === f.borrowId);
-        return fineBorrow?.userId === user.id;
-      });
-      const activeBorrows = userBorrows.filter((b) => b.borrowState === BorrowState.ACTIVE);
-      const overdueBorrows = activeBorrows.filter((b) => new Date(b.dueDate) < new Date());
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [usersRes, borrowsRes, finesRes] = await Promise.all([
+        apiGet<UserDto[]>("/api/users"),
+        apiGet<BorrowDto[]>("/api/borrows"),
+        apiGet<FineDto[]>("/api/fines"),
+      ]);
 
-      return {
-        ...user,
-        activeBorrows: activeBorrows.length,
-        totalBorrows: userBorrows.length,
-        totalFines: userFines.reduce((sum, f) => sum + f.amount, 0),
-        unpaidFines: userFines.filter((f) => !f.paid).length,
-        overdueBorrows: overdueBorrows.length,
-      };
-    });
-  }, [borrows]);
+      const mapped = usersRes.map((user) => {
+        const userBorrows = borrowsRes.filter((b) => b.userId === user.id);
+        const userFines = finesRes.filter((f) => f.userId === user.id);
+        const activeBorrows = userBorrows.filter((b) => b.borrowState === "Active");
+        const overdueBorrows = activeBorrows.filter((b) => new Date(b.dueDate) < new Date());
+
+        return {
+          ...user,
+          activeBorrows: activeBorrows.length,
+          totalBorrows: userBorrows.length,
+          totalFines: userFines.reduce((sum, f) => sum + f.amount, 0),
+          unpaidFines: userFines.filter((f) => !f.paid).length,
+          overdueBorrows: overdueBorrows.length,
+        };
+      });
+
+      setUsers(mapped);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const filteredUsers = useMemo(() => {
-    return usersWithStats.filter((user) => {
+    return users.filter((user) => {
       const matchesSearch =
         searchQuery === "" ||
         user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -56,43 +102,19 @@ export default function EmployeeUserManagementPage() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [usersWithStats, searchQuery, statusFilter]);
+  }, [users, searchQuery, statusFilter]);
 
   const stats = useMemo(() => {
-    const activeUsers = mockUsers.filter((u) => !u.userBanned).length;
-    const bannedUsers = mockUsers.filter((u) => u.userBanned).length;
-    const totalBorrows = borrows.length;
-    const totalFines = mockFines.filter((f) => !f.paid).reduce((sum, f) => sum + f.amount, 0);
-    return { totalUsers: mockUsers.length, activeUsers, bannedUsers, totalBorrows, totalFines };
-  }, [borrows]);
+    const activeUsers = users.filter((u) => !u.userBanned).length;
+    const bannedUsers = users.filter((u) => u.userBanned).length;
+    const totalBorrows = users.reduce((sum, u) => sum + u.totalBorrows, 0);
+    const totalFines = users.reduce((sum, u) => sum + u.totalFines, 0);
+    return { totalUsers: users.length, activeUsers, bannedUsers, totalBorrows, totalFines };
+  }, [users]);
 
-  const selectedUserBorrows: BorrowWithDetails[] = useMemo(() => {
-    if (!selectedUser) return [];
-    return borrows
-      .filter((b) => b.userId === selectedUser.id)
-      .map((borrow) => {
-        const copy = mockPhysicalCopies.find((c) => c.evidenceIdentifier === borrow.copyEvidenceIdentifier);
-        const title = copy ? getTitleById(copy.titleId) : null;
-        const isOverdue = borrow.borrowState === "Active" && new Date(borrow.dueDate) < new Date();
-        const daysRemaining = Math.ceil(
-          (new Date(borrow.dueDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
-        );
-
-        return {
-          id: borrow.id,
-          titleName: title?.title || "Unknown Title",
-          copyId: borrow.copyEvidenceIdentifier.slice(-8),
-          isOverdue,
-          daysRemaining,
-          borrowState: borrow.borrowState,
-          dueDate: borrow.dueDate,
-          borrowTimeStamp: borrow.borrowTimeStamp,
-        };
-      });
-  }, [selectedUser, borrows]);
-
-  const handleReturnBook = (borrowId: number) => {
-    setBorrows(borrows.map((b) => (b.id === borrowId ? { ...b, borrowState: BorrowState.RETURNED } : b)));
+  const handleUpdateUser = (updated: UserWithStats) => {
+    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    setSelectedUser(updated);
   };
 
   const clearFilters = () => {
@@ -104,6 +126,22 @@ export default function EmployeeUserManagementPage() {
     setSelectedUser(user);
     setIsDetailsModalOpen(true);
   };
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading...</div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error}</div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -177,8 +215,7 @@ export default function EmployeeUserManagementPage() {
           setSelectedUser(null);
         }}
         user={selectedUser}
-        borrows={selectedUserBorrows}
-        onReturnBook={handleReturnBook}
+        onUpdateUser={handleUpdateUser}
       />
     </main>
   );

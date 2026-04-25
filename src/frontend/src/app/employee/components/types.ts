@@ -1,8 +1,11 @@
-import { Borrow } from "@/lib/mockData";
-
-export interface BorrowWithDetails extends Borrow {
+export interface BorrowWithDetails {
+  id: string;
   userName: string;
   userEmail: string;
   titleName: string;
   copyId: string;
+  borrowState: string;
+  returnState: string | null;
+  dueDate: string;
+  borrowTimeStamp: string;
 }

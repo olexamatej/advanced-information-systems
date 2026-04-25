@@ -1,6 +1,10 @@
-import { User } from "@/lib/mockData";
-
-export interface UserWithStats extends User {
+export interface UserWithStats {
+  id: string;
+  name: string;
+  surname: string;
+  email: string;
+  userBanned: boolean;
+  roles: string[];
   activeBorrows: number;
   totalBorrows: number;
   totalFines: number;
@@ -9,7 +13,7 @@ export interface UserWithStats extends User {
 }
 
 export interface BorrowWithDetails {
-  id: number;
+  id: string;
   titleName: string;
   copyId: string;
   isOverdue: boolean;

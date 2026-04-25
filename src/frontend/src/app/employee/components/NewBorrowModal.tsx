@@ -7,7 +7,7 @@ import { ModalForm } from "@/components/ui/Modal";
 interface NewBorrowModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (userId: number, copyId: string, dueDate: string) => void;
+  onSubmit: (userId: string, copyId: string, dueDate: string) => void;
 }
 
 export function NewBorrowModal({ isOpen, onClose, onSubmit }: NewBorrowModalProps) {
@@ -23,7 +23,7 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit }: NewBorrowModalProp
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(parseInt(userId), copyId, dueDate || defaultDueDate);
+    onSubmit(userId, copyId, dueDate || defaultDueDate);
     setUserId("");
     setCopyId("");
     setDueDate("");
@@ -43,10 +43,10 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit }: NewBorrowModalProp
         <div className="relative">
           <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#A89F91]" strokeWidth={1.5} />
           <input
-            type="number"
+            type="text"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
-            placeholder="Enter user ID"
+            placeholder="Enter user ID (GUID)"
             className="w-full pl-12 pr-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
             required
           />
@@ -54,14 +54,14 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit }: NewBorrowModalProp
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-[#2D3A31] mb-2">Copy Evidence ID</label>
+        <label className="block text-sm font-medium text-[#2D3A31] mb-2">Physical Copy ID</label>
         <div className="relative">
           <Book className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#A89F91]" strokeWidth={1.5} />
           <input
             type="text"
             value={copyId}
             onChange={(e) => setCopyId(e.target.value)}
-            placeholder="Enter copy evidence ID"
+            placeholder="Enter copy ID (GUID)"
             className="w-full pl-12 pr-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
             required
           />

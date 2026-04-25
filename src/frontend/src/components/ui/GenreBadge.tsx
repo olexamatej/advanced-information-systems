@@ -1,15 +1,14 @@
 "use client";
 
-import { Genre } from "@/lib/mockData";
 import { getGenreStyle } from "@/lib/theme";
 
 interface GenreBadgeProps {
-  genre: Genre;
+  genre: string;
   className?: string;
 }
 
 export default function GenreBadge({ genre, className = "" }: GenreBadgeProps) {
-  const style = getGenreStyle(genre);
+  const style = getGenreStyle(genre as any);
 
   return (
     <span

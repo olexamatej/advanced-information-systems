@@ -1,40 +1,39 @@
 "use client";
 
-import { ReservationState, BorrowState } from "@/lib/mockData";
 import { AlertTriangle, CheckCircle, Clock, XCircle } from "lucide-react";
 
 type StatusType = "reservation" | "borrow";
 
 interface StatusBadgeProps {
-  state: ReservationState | BorrowState;
+  state: string;
   type: StatusType;
   daysRemaining?: number;
   className?: string;
 }
 
 const reservationStyles: Record<
-  ReservationState,
+  string,
   { bg: string; text: string; icon: React.ReactNode; label: string }
 > = {
-  [ReservationState.PENDING]: {
+  "Active": {
     bg: "bg-[#8C9A84]/10",
     text: "text-[#5A6B52]",
     icon: <Clock className="w-3 h-3" strokeWidth={1.5} />,
     label: "Pending",
   },
-  [ReservationState.FULFILLED]: {
+  "Fulfilled": {
     bg: "bg-[#2D3A31]/10",
     text: "text-[#2D3A31]",
     icon: <CheckCircle className="w-3 h-3" strokeWidth={1.5} />,
     label: "Ready for Pickup",
   },
-  [ReservationState.EXPIRED]: {
+  "Expired": {
     bg: "bg-[#A89F91]/10",
     text: "text-[#A89F91]",
     icon: <XCircle className="w-3 h-3" strokeWidth={1.5} />,
     label: "Expired",
   },
-  [ReservationState.CANCELLED]: {
+  "Cancelled": {
     bg: "bg-[#A89F91]/10",
     text: "text-[#A89F91]",
     icon: <XCircle className="w-3 h-3" strokeWidth={1.5} />,
@@ -50,7 +49,7 @@ export default function StatusBadge({
 }: StatusBadgeProps) {
   if (type === "borrow") {
     const isOverdue =
-      state === BorrowState.OVERDUE ||
+      state === "Overdue" ||
       (daysRemaining !== undefined && daysRemaining < 0);
     const isDueSoon =
       daysRemaining !== undefined && daysRemaining >= 0 && daysRemaining <= 3;
@@ -89,12 +88,12 @@ export default function StatusBadge({
 
   // Reservation state
   const style =
-    reservationStyles[state as ReservationState] ||
-    reservationStyles[ReservationState.PENDING];
+    reservationStyles[state] ||
+    reservationStyles["Active"];
 
   // Override for expires soon
   if (
-    state === ReservationState.PENDING &&
+    state === "Active" &&
     daysRemaining !== undefined &&
     daysRemaining <= 1
   ) {

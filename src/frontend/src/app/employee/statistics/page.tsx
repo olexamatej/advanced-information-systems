@@ -1,22 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import Link from "next/link";
-import {
-  mockTitles,
-  mockPhysicalCopies,
-  mockBorrows,
-  mockUsers,
-  mockFines,
-  mockReviews,
-  getTitleById,
-  BorrowState,
-  Genre,
-  PhysicalCopyState,
-} from "@/lib/mockData";
+import { useState, useEffect, useCallback } from "react";
 import {
   BarChart3,
-  ArrowLeft,
   TrendingUp,
   BookOpen,
   Users,
@@ -32,6 +18,31 @@ import { StatCard } from "@/components/ui/StatCard";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { getGenreStyle } from "@/lib/theme";
+import { apiGet } from "@/lib/api/fetch";
+
+interface LibraryStatisticsModel {
+  totalTitles: number;
+  totalBooks: number;
+  totalMagazines: number;
+  totalCopies: number;
+  availableCopies: number;
+  borrowedCopies: number;
+  reservedCopies: number;
+  damagedCopies: number;
+  lostCopies: number;
+  totalUsers: number;
+  activeUsers: number;
+  bannedUsers: number;
+  totalBorrows: number;
+  activeBorrows: number;
+  overdueBorrows: number;
+  totalFines: number;
+  unpaidFinesCount: number;
+  totalUnpaidAmount: number;
+  totalPaidAmount: number;
+  genreCounts: { genre: string; count: number }[];
+  mostBorrowedTitles: { titleId: string; titleName: string; type: string; borrowCount: number }[];
+}
 
 function TopItemRow({
   rank,
@@ -91,92 +102,55 @@ function MiniBarChart({ data, maxValue, color = "bg-[#8C9A84]" }: { data: number
 }
 
 export default function StatisticsPage() {
-  const [timeRange] = useState<"week" | "month" | "year" | "all">("all");
+  const [stats, setStats] = useState<LibraryStatisticsModel | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const stats = useMemo(() => {
-    const totalTitles = mockTitles.length;
-    const totalBooks = mockTitles.filter((t) => t.type === "book").length;
-    const totalMagazines = mockTitles.filter((t) => t.type === "magazine").length;
-    const totalCopies = mockPhysicalCopies.length;
-    const totalUsers = mockUsers.length;
-    const activeUsers = mockUsers.filter((u) => !u.userBanned).length;
-    const bannedUsers = mockUsers.filter((u) => u.userBanned).length;
-
-    const totalBorrows = mockBorrows.length;
-    const activeBorrows = mockBorrows.filter((b) => b.borrowState === BorrowState.ACTIVE).length;
-    const overdueBorrows = mockBorrows.filter(
-      (b) => b.borrowState === BorrowState.ACTIVE && new Date(b.dueDate) < new Date()
-    ).length;
-
-    const totalFines = mockFines.length;
-    const unpaidFines = mockFines.filter((f) => !f.paid);
-    const totalUnpaidAmount = unpaidFines.reduce((sum, f) => sum + f.amount, 0);
-    const totalPaidAmount = mockFines.filter((f) => f.paid).reduce((sum, f) => sum + f.amount, 0);
-
-    const availableCopies = mockPhysicalCopies.filter((copy) => {
-      const isBorrowed = mockBorrows.some(
-        (b) => b.copyEvidenceIdentifier === copy.evidenceIdentifier && b.borrowState === BorrowState.ACTIVE
-      );
-      return !isBorrowed;
-    }).length;
-    const borrowedCopies = totalCopies - availableCopies;
-
-    const copyConditions = {
-      new: mockPhysicalCopies.filter((c) => c.state === PhysicalCopyState.NEW).length,
-      good: mockPhysicalCopies.filter((c) => c.state === PhysicalCopyState.GOOD).length,
-      worn: mockPhysicalCopies.filter((c) => c.state === PhysicalCopyState.WORN).length,
-      damaged: mockPhysicalCopies.filter((c) => c.state === PhysicalCopyState.DAMAGED).length,
-      lost: mockPhysicalCopies.filter((c) => c.state === PhysicalCopyState.LOST).length,
-    };
-
-    const genreCounts = Object.values(Genre)
-      .map((genre) => ({ genre, count: mockTitles.filter((t) => t.genre === genre).length }))
-      .sort((a, b) => b.count - a.count);
-
-    const topRatedBooks = mockTitles
-      .map((title) => {
-        const reviews = mockReviews.filter((r) => r.titleId === title.id);
-        const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0;
-        return { ...title, avgRating, reviewCount: reviews.length };
-      })
-      .filter((t) => t.reviewCount > 0)
-      .sort((a, b) => b.avgRating - a.avgRating)
-      .slice(0, 5);
-
-    const borrowCounts = mockBorrows.reduce((acc, borrow) => {
-      const copy = mockPhysicalCopies.find((c) => c.evidenceIdentifier === borrow.copyEvidenceIdentifier);
-      if (copy) acc[copy.titleId] = (acc[copy.titleId] || 0) + 1;
-      return acc;
-    }, {} as Record<number, number>);
-
-    const mostBorrowedBooks = Object.entries(borrowCounts)
-      .map(([titleId, count]) => ({ title: getTitleById(parseInt(titleId))!, borrowCount: count }))
-      .filter((item) => item.title)
-      .sort((a, b) => b.borrowCount - a.borrowCount)
-      .slice(0, 5);
-
-    return {
-      totalTitles,
-      totalBooks,
-      totalMagazines,
-      totalCopies,
-      availableCopies,
-      borrowedCopies,
-      totalUsers,
-      activeUsers,
-      bannedUsers,
-      totalBorrows,
-      activeBorrows,
-      overdueBorrows,
-      totalFines,
-      totalUnpaidAmount,
-      totalPaidAmount,
-      copyConditions,
-      genreCounts,
-      topRatedBooks,
-      mostBorrowedBooks,
-    };
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiGet<LibraryStatisticsModel>("/api/reports/library-statistics?range=all");
+      setStats(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load statistics");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading...</div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error}</div>
+      </main>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">No statistics available</div>
+      </main>
+    );
+  }
+
+  const genreData = stats.genreCounts.slice(0, 6);
+  const mostBorrowed = stats.mostBorrowedTitles.slice(0, 5);
+  const genreBarData = stats.genreCounts.slice(0, 7).map((g) => g.count);
+  const genreMax = Math.max(...stats.genreCounts.map((g) => g.count), 1);
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -216,20 +190,20 @@ export default function StatisticsPage() {
               </div>
               <div className="grid sm:grid-cols-2 gap-6">
                 <div className="space-y-4">
-                  <ProgressBar label="New" value={stats.copyConditions.new} max={stats.totalCopies} color="bg-green-500" />
-                  <ProgressBar label="Good" value={stats.copyConditions.good} max={stats.totalCopies} />
-                  <ProgressBar label="Worn" value={stats.copyConditions.worn} max={stats.totalCopies} color="bg-yellow-500" />
-                  <ProgressBar label="Damaged" value={stats.copyConditions.damaged} max={stats.totalCopies} color="bg-orange-500" />
-                  <ProgressBar label="Lost" value={stats.copyConditions.lost} max={stats.totalCopies} color="bg-red-500" />
+                  <ProgressBar label="Available" value={stats.availableCopies} max={stats.totalCopies} color="bg-green-500" />
+                  <ProgressBar label="Borrowed" value={stats.borrowedCopies} max={stats.totalCopies} />
+                  <ProgressBar label="Reserved" value={stats.reservedCopies} max={stats.totalCopies} color="bg-yellow-500" />
+                  <ProgressBar label="Damaged" value={stats.damagedCopies} max={stats.totalCopies} color="bg-orange-500" />
+                  <ProgressBar label="Lost" value={stats.lostCopies} max={stats.totalCopies} color="bg-red-500" />
                 </div>
                 <div className="flex flex-col justify-center">
                   <div className="grid grid-cols-2 gap-4 text-center">
                     <div className="bg-[#F9F8F4] rounded-xl p-4">
-                      <p className="text-3xl font-bold text-[#8C9A84]">{Math.round((stats.availableCopies / stats.totalCopies) * 100)}%</p>
+                      <p className="text-3xl font-bold text-[#8C9A84]">{stats.totalCopies > 0 ? Math.round((stats.availableCopies / stats.totalCopies) * 100) : 0}%</p>
                       <p className="text-sm text-[#A89F91]">Available</p>
                     </div>
                     <div className="bg-[#F9F8F4] rounded-xl p-4">
-                      <p className="text-3xl font-bold text-[#C27B66]">{Math.round((stats.borrowedCopies / stats.totalCopies) * 100)}%</p>
+                      <p className="text-3xl font-bold text-[#C27B66]">{stats.totalCopies > 0 ? Math.round((stats.borrowedCopies / stats.totalCopies) * 100) : 0}%</p>
                       <p className="text-sm text-[#A89F91]">Borrowed</p>
                     </div>
                   </div>
@@ -243,15 +217,15 @@ export default function StatisticsPage() {
                 <TrendingUp className="w-5 h-5 text-[#A89F91]" strokeWidth={1.5} />
               </div>
               <div className="space-y-3">
-                {stats.mostBorrowedBooks.map((item, index) => (
+                {mostBorrowed.map((item, index) => (
                   <TopItemRow
-                    key={item.title.id}
+                    key={item.titleId}
                     rank={index + 1}
-                    title={item.title.title}
-                    subtitle={item.title.authors.map((a) => `${a.name} ${a.surname}`).join(", ")}
+                    title={item.titleName}
+                    subtitle={item.type}
                     value={item.borrowCount}
                     valueLabel="borrows"
-                    icon={"type" in item.title && item.title.type === "book" ? "📚" : "📰"}
+                    icon={item.type === "Book" ? "📚" : "📰"}
                   />
                 ))}
               </div>
@@ -262,8 +236,8 @@ export default function StatisticsPage() {
             <section className="bg-white rounded-2xl border border-[#E6E2DA] p-6">
               <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold text-[#2D3A31] mb-6">Genre Distribution</h3>
               <div className="space-y-3">
-                {stats.genreCounts.slice(0, 6).map((item) => {
-                  const style = getGenreStyle(item.genre);
+                {genreData.map((item) => {
+                  const style = getGenreStyle(item.genre as any);
                   return (
                     <div key={item.genre} className="flex items-center gap-3">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: style.color }} />
@@ -274,27 +248,32 @@ export default function StatisticsPage() {
                 })}
               </div>
               <div className="mt-6 pt-6 border-t border-[#E6E2DA]">
-                <MiniBarChart data={stats.genreCounts.slice(0, 7).map((g) => g.count)} maxValue={Math.max(...stats.genreCounts.map((g) => g.count))} />
+                <MiniBarChart data={genreBarData} maxValue={genreMax} />
               </div>
             </section>
 
             <section className="bg-white rounded-2xl border border-[#E6E2DA] p-6">
               <div className="flex items-center justify-between mb-6">
-                <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold text-[#2D3A31]">Top Rated</h3>
-                <Star className="w-5 h-5 text-[#C27B66] fill-[#C27B66]" strokeWidth={1.5} />
+                <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold text-[#2D3A31]">Fines Overview</h3>
+                <DollarSign className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
               </div>
               <div className="space-y-3">
-                {stats.topRatedBooks.map((book, index) => (
-                  <TopItemRow
-                    key={book.id}
-                    rank={index + 1}
-                    title={book.title}
-                    subtitle={`${book.reviewCount} reviews`}
-                    value={book.avgRating}
-                    valueLabel="rating"
-                    icon={book.type === "book" ? "📚" : "📰"}
-                  />
-                ))}
+                <div className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
+                  <span className="text-sm text-[#2D3A31]">Total Fines</span>
+                  <span className="font-bold text-[#2D3A31]">{stats.totalFines}</span>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
+                  <span className="text-sm text-[#2D3A31]">Unpaid Fines</span>
+                  <span className="font-bold text-[#C27B66]">{stats.unpaidFinesCount}</span>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
+                  <span className="text-sm text-[#2D3A31]">Unpaid Amount</span>
+                  <span className="font-bold text-[#C27B66]">${stats.totalUnpaidAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-[#F9F8F4] rounded-xl">
+                  <span className="text-sm text-[#2D3A31]">Paid Amount</span>
+                  <span className="font-bold text-[#8C9A84]">${stats.totalPaidAmount.toFixed(2)}</span>
+                </div>
               </div>
             </section>
           </div>

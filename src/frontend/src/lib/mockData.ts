@@ -172,7 +172,7 @@ export const mockTitles: (Book | Magazine)[] = [
     title: "Space Odyssey 3000",
     publicationDate: "2021-08-22",
     pages: 450,
-    genre: Genre.SCIENCE_FICTION,
+    genre: Genre.SCIENCE,
     description: "Journey through space in the year 3000. A visionary science fiction epic exploring humanity's future among the stars, artificial intelligence, and the nature of consciousness.",
     coverImage: "/covers/space-odyssey.jpg",
     authors: [mockAuthors[1]],
@@ -184,7 +184,7 @@ export const mockTitles: (Book | Magazine)[] = [
     title: "The Missing Key",
     publicationDate: "2018-03-10",
     pages: 280,
-    genre: Genre.MYSTERY,
+    genre: Genre.THRILLER,
     description: "A detective story full of twists. When an ancient key goes missing from the city museum, Detective Sarah Chen must unravel a conspiracy that spans decades.",
     coverImage: "/covers/missing-key.jpg",
     authors: [mockAuthors[2]],
@@ -220,7 +220,7 @@ export const mockTitles: (Book | Magazine)[] = [
     title: "Learning React",
     publicationDate: "2023-01-15",
     pages: 380,
-    genre: Genre.TECHNOLOGY,
+    genre: Genre.SCIENCE,
     description: "Modern React development guide. From hooks to server components, master the latest patterns and best practices in building scalable web applications with React.",
     coverImage: "/covers/learning-react.jpg",
     authors: [mockAuthors[5]],
@@ -256,7 +256,7 @@ export const mockTitles: (Book | Magazine)[] = [
     title: "Tech Today - AI Edition",
     publicationDate: "2024-02-15",
     pages: 85,
-    genre: Genre.TECHNOLOGY,
+    genre: Genre.SCIENCE,
     description: "Latest trends in artificial intelligence. From large language models to robotics, explore how AI is reshaping industries and everyday life.",
     coverImage: "/covers/tech-today.jpg",
     authors: [mockAuthors[5]],
@@ -266,17 +266,17 @@ export const mockTitles: (Book | Magazine)[] = [
 
 // Mock Physical Copies
 export const mockPhysicalCopies: PhysicalCopy[] = [
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440001", titleId: 1, purchaseDate: "2020-01-10", state: PhysicalCopyState.GOOD },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440002", titleId: 1, purchaseDate: "2020-03-15", state: PhysicalCopyState.NEW },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440003", titleId: 2, purchaseDate: "2021-10-05", state: PhysicalCopyState.GOOD },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440004", titleId: 3, purchaseDate: "2019-06-20", state: PhysicalCopyState.WORN },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440005", titleId: 4, purchaseDate: "2020-05-12", state: PhysicalCopyState.NEW },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440006", titleId: 4, purchaseDate: "2021-02-28", state: PhysicalCopyState.GOOD },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440007", titleId: 5, purchaseDate: "2016-01-15", state: PhysicalCopyState.GOOD },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440008", titleId: 6, purchaseDate: "2023-03-10", state: PhysicalCopyState.NEW },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440009", titleId: 7, purchaseDate: "2012-05-20", state: PhysicalCopyState.WORN },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440010", titleId: 8, purchaseDate: "2024-01-15", state: PhysicalCopyState.NEW },
-  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440011", titleId: 9, purchaseDate: "2024-03-01", state: PhysicalCopyState.NEW },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440001", titleId: 1, purchaseDate: "2020-01-10", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440002", titleId: 1, purchaseDate: "2020-03-15", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440003", titleId: 2, purchaseDate: "2021-10-05", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440004", titleId: 3, purchaseDate: "2019-06-20", state: PhysicalCopyState.DAMAGED },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440005", titleId: 4, purchaseDate: "2020-05-12", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440006", titleId: 4, purchaseDate: "2021-02-28", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440007", titleId: 5, purchaseDate: "2016-01-15", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440008", titleId: 6, purchaseDate: "2023-03-10", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440009", titleId: 7, purchaseDate: "2012-05-20", state: PhysicalCopyState.DAMAGED },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440010", titleId: 8, purchaseDate: "2024-01-15", state: PhysicalCopyState.AVAILABLE },
+  { evidenceIdentifier: "550e8400-e29b-41d4-a716-446655440011", titleId: 9, purchaseDate: "2024-03-01", state: PhysicalCopyState.AVAILABLE },
 ];
 
 // Mock Users
@@ -345,7 +345,7 @@ export const mockBorrows: Borrow[] = [
     copyEvidenceIdentifier: "550e8400-e29b-41d4-a716-446655440005",
     borrowTimeStamp: "2024-01-05T11:00:00",
     borrowState: BorrowState.RETURNED,
-    returnState: PhysicalCopyState.GOOD,
+    returnState: PhysicalCopyState.AVAILABLE,
     dueDate: "2024-02-05",
   },
 ];
@@ -357,7 +357,7 @@ export const mockReservations: Reservation[] = [
     userId: 1,
     titleId: 2,
     reservationTimeStamp: "2024-01-05T10:00:00",
-    state: ReservationState.PENDING,
+    state: ReservationState.ACTIVE,
     expiryDate: "2024-01-12T10:00:00",
   },
 ];
@@ -370,7 +370,7 @@ export const mockFines: Fine[] = [
     amount: 5.0,
     paid: true,
     payDate: "2024-02-06",
-    fineType: FineType.OVERDUE,
+    fineType: FineType.LATE_FEE,
     description: "Returned 1 day late",
   },
 ];
@@ -731,25 +731,25 @@ export function getReservationsByUserId(userId: number): Reservation[] {
 
 export function getActiveReservationsByUserId(userId: number): Reservation[] {
   return mockReservations.filter(
-    (r) => r.userId === userId && r.state === ReservationState.PENDING
+    (r) => r.userId === userId && r.state === ReservationState.ACTIVE
   );
 }
 
 export function hasActiveReservation(userId: number, titleId: number): boolean {
   return mockReservations.some(
-    (r) => r.userId === userId && r.titleId === titleId && r.state === ReservationState.PENDING
+    (r) => r.userId === userId && r.titleId === titleId && r.state === ReservationState.ACTIVE
   );
 }
 
 export function getUserReservationForTitle(userId: number, titleId: number): Reservation | undefined {
   return mockReservations.find(
-    (r) => r.userId === userId && r.titleId === titleId && r.state === ReservationState.PENDING
+    (r) => r.userId === userId && r.titleId === titleId && r.state === ReservationState.ACTIVE
   );
 }
 
 export function getPendingReservationsByTitleId(titleId: number): Reservation[] {
   return mockReservations
-    .filter((r) => r.titleId === titleId && r.state === ReservationState.PENDING)
+    .filter((r) => r.titleId === titleId && r.state === ReservationState.ACTIVE)
     .sort((a, b) => new Date(a.reservationTimeStamp).getTime() - new Date(b.reservationTimeStamp).getTime());
 }
 
@@ -773,7 +773,7 @@ export function createReservation(userId: number, titleId: number): Reservation 
     userId,
     titleId,
     reservationTimeStamp: now.toISOString(),
-    state: ReservationState.PENDING,
+    state: ReservationState.ACTIVE,
     expiryDate: expiryDate.toISOString(),
   };
 
@@ -783,7 +783,7 @@ export function createReservation(userId: number, titleId: number): Reservation 
 
 export function cancelReservation(reservationId: number): boolean {
   const reservation = mockReservations.find((r) => r.id === reservationId);
-  if (reservation && reservation.state === ReservationState.PENDING) {
+  if (reservation && reservation.state === ReservationState.ACTIVE) {
     reservation.state = ReservationState.CANCELLED;
     return true;
   }
@@ -791,7 +791,7 @@ export function cancelReservation(reservationId: number): boolean {
 }
 
 export function isReservationExpired(reservation: Reservation): boolean {
-  if (!reservation.expiryDate || reservation.state !== ReservationState.PENDING) {
+  if (!reservation.expiryDate || reservation.state !== ReservationState.ACTIVE) {
     return false;
   }
   return new Date(reservation.expiryDate) < new Date();
@@ -810,7 +810,7 @@ export function getReservationExpiryDays(reservation: Reservation): number {
 export function updateExpiredReservations(): boolean {
   let updated = false;
   mockReservations.forEach((r) => {
-    if (r.state === ReservationState.PENDING && isReservationExpired(r)) {
+    if (r.state === ReservationState.ACTIVE && isReservationExpired(r)) {
       r.state = ReservationState.EXPIRED;
       updated = true;
     }

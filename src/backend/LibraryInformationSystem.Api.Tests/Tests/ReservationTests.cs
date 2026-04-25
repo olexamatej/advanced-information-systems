@@ -1,5 +1,6 @@
 using System.Net;
 using LibraryInformationSystem.DAL.Seeds;
+using System.Net.Http.Json;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
@@ -319,5 +320,65 @@ public class ReservationTests(LibraryApiFactory factory)
 
         Assert.False(res.IsSuccessStatusCode);
         Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithAvailableCopy_DecreasesAvailableCopies()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+        var anonymousClient = factory.CreateAnonymousClient();
+
+        var before = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
+            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+        Assert.NotNull(before);
+        Assert.Equal(1, before!.AvailableCopies);
+
+        var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = TestingSeeds.BookFellowshipId,
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var after = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
+            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+        Assert.NotNull(after);
+        Assert.Equal(0, after!.AvailableCopies);
+    }
+
+    [Fact]
+    public async Task Cancel_ReservedCopy_RestoresAvailableCopies()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+        var anonymousClient = factory.CreateAnonymousClient();
+
+        var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = TestingSeeds.BookFellowshipId,
+        });
+        createRes.EnsureSuccessStatusCode();
+        var reservationId = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var reserved = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
+            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+        Assert.NotNull(reserved);
+        Assert.Equal(0, reserved!.AvailableCopies);
+
+        var cancelRes = await customerClient.PostAsync($"/api/reservations/{reservationId}/cancel", null);
+        Assert.Equal(HttpStatusCode.NoContent, cancelRes.StatusCode);
+
+        var afterCancel = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
+            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+        Assert.NotNull(afterCancel);
+        Assert.Equal(1, afterCancel!.AvailableCopies);
+    }
+
+    private sealed class TitleAvailabilityDto
+    {
+        public Guid TitleId { get; set; }
+        public int TotalCopies { get; set; }
+        public int AvailableCopies { get; set; }
     }
 }

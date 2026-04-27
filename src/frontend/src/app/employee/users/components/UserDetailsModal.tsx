@@ -45,11 +45,10 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
   const [isFineOpen, setIsFineOpen] = useState(false);
   const [newFine, setNewFine] = useState({ borrowId: "", amount: "", type: "LateFee", description: "" });
 
+  const formatDate = (date: string) => new Date(date).toLocaleDateString();
+
   const buildBorrowLabel = (borrow: BorrowWithDetails) => {
-    const dueDate = new Date(borrow.dueDate).toLocaleDateString();
-    const borrowDate = new Date(borrow.borrowTimeStamp).toLocaleDateString();
-    const status = borrow.borrowState === "Active" ? (borrow.isOverdue ? "Overdue" : "Active") : "Returned";
-    return `${borrow.titleName} • ${status} • borrowed ${borrowDate} • due ${dueDate}`;
+    return `${borrow.titleName} (${formatDate(borrow.borrowTimeStamp)}-${formatDate(borrow.dueDate)})`;
   };
 
   const fetchData = useCallback(async () => {
@@ -106,21 +105,6 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
       void fetchData();
     }
   }, [isOpen, user, fetchData]);
-
-  const handleReturnBook = async (borrowId: string) => {
-    try {
-      await apiPost<BorrowDto>(`/api/borrows/${borrowId}/return`, { returnState: "ReturnedOnTime" });
-      setBorrows((prev) => prev.map((borrow) => (borrow.id === borrowId ? { ...borrow, borrowState: "Returned" } : borrow)));
-      if (user) {
-        onUpdateUser({
-          ...user,
-          activeBorrows: Math.max(0, user.activeBorrows - 1),
-        });
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to return book");
-    }
-  };
 
   const handleToggleBan = async () => {
     if (!user) return;
@@ -226,11 +210,11 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
           <div className="grid grid-cols-4 gap-4">
             <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center">
               <p className="text-2xl font-bold text-[#2D3A31]">{activeBorrows.length}</p>
-              <p className="text-xs text-[#A89F91] uppercase tracking-wider">Active</p>
+              <p className="text-xs text-[#A89F91] uppercase tracking-wider">Active Loans</p>
             </div>
             <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center">
               <p className="text-2xl font-bold text-[#2D3A31]">{borrows.length}</p>
-              <p className="text-xs text-[#A89F91] uppercase tracking-wider">Total</p>
+              <p className="text-xs text-[#A89F91] uppercase tracking-wider">Total Loans</p>
             </div>
             <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center">
               <p className="text-2xl font-bold text-[#C27B66]">{unpaidFines.length}</p>
@@ -247,10 +231,10 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
           <div>
             <h3 className="font-medium text-[#2D3A31] mb-4 flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-              Active Borrows ({activeBorrows.length})
+              Active Loans ({activeBorrows.length})
             </h3>
             {activeBorrows.length === 0 ? (
-              <p className="text-[#A89F91] text-sm py-4">No active borrows</p>
+              <p className="text-[#A89F91] text-sm py-4">No active loans</p>
             ) : (
               <div className="space-y-3">
                 {activeBorrows.map((borrow) => (
@@ -276,14 +260,8 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
                             ? `${Math.abs(borrow.daysRemaining)} days overdue`
                             : `${borrow.daysRemaining} days remaining`}
                         </p>
-                        <p className="text-xs text-[#A89F91]">Due: {new Date(borrow.dueDate).toLocaleDateString()}</p>
+                        <p className="text-xs text-[#A89F91]">Due: {formatDate(borrow.dueDate)}</p>
                       </div>
-                      <button
-                        onClick={() => handleReturnBook(borrow.id)}
-                        className="px-4 py-2 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"
-                      >
-                        Return
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -305,7 +283,7 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
                       <span className="text-sm text-[#2D3A31]">{borrow.titleName}</span>
                     </div>
                     <span className="text-xs text-[#A89F91]">
-                      Borrowed {new Date(borrow.borrowTimeStamp).toLocaleDateString()}
+                      Borrowed {formatDate(borrow.borrowTimeStamp)}
                     </span>
                   </div>
                 ))}

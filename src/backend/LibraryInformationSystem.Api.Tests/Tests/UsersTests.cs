@@ -81,6 +81,8 @@ public class UsersTests(LibraryApiFactory factory)
         });
 
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("Customer", body);
     }
 
     [Fact]

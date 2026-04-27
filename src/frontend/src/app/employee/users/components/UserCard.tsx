@@ -46,23 +46,29 @@ export function UserCard({ user, onView }: UserCardProps) {
           <div className="hidden md:flex items-center gap-6 text-sm">
             <div className="text-center">
               <p className="font-bold text-[#2D3A31]">{user.activeBorrows}</p>
-              <p className="text-xs text-[#A89F91]">Active</p>
+              <p className="text-xs text-[#A89F91]">Active loans</p>
+            </div>
+            <div className="text-center">
+              <p className={`font-bold ${user.overdueBorrows > 0 ? "text-[#C27B66]" : "text-[#2D3A31]"}`}>
+                {user.overdueBorrows}
+              </p>
+              <p className="text-xs text-[#A89F91]">Overdue loans</p>
             </div>
             <div className="text-center">
               <p className="font-bold text-[#2D3A31]">{user.totalBorrows}</p>
-              <p className="text-xs text-[#A89F91]">Total</p>
+              <p className="text-xs text-[#A89F91]">All loans</p>
             </div>
             <div className="text-center">
               <p className={`font-bold ${user.unpaidFines > 0 ? "text-[#C27B66]" : "text-[#2D3A31]"}`}>
                 {user.unpaidFines}
               </p>
-              <p className="text-xs text-[#A89F91]">Fines</p>
+              <p className="text-xs text-[#A89F91]">Unpaid fines</p>
             </div>
             <div className="text-center">
               <p className={`font-bold ${user.totalFines > 0 ? "text-[#C27B66]" : "text-[#2D3A31]"}`}>
                 ${user.totalFines.toFixed(2)}
               </p>
-              <p className="text-xs text-[#A89F91]">Total</p>
+              <p className="text-xs text-[#A89F91]">All fine charges</p>
             </div>
           </div>
 
@@ -71,7 +77,7 @@ export function UserCard({ user, onView }: UserCardProps) {
             className="flex items-center gap-2 px-5 py-2.5 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"
           >
             <Eye className="w-4 h-4" strokeWidth={1.5} />
-            View
+            Details & Fines
           </button>
         </div>
       </div>

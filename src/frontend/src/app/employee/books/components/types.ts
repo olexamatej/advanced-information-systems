@@ -1,3 +1,9 @@
+export interface AuthorDto {
+  id: string;
+  name: string;
+  surname: string;
+}
+
 export interface TitleWithStats {
   id: string;
   title: string;
@@ -9,7 +15,7 @@ export interface TitleWithStats {
   type: "book" | "magazine";
   isbn?: string;
   issn?: string;
-  authors: { id: string; name: string; surname: string }[];
+  authors: AuthorDto[];
   totalCopies: number;
   availableCopies: number;
   avgRating: number;

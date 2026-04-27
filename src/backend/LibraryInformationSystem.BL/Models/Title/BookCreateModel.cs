@@ -20,6 +20,9 @@ public record BookCreateModel
 
     public Guid? CoverImageId { get; set; }
 
+    [MaxLength(2048)]
+    public string? CoverImageUrl { get; set; }
+
     [Required, MaxLength(13)]
     public required string Isbn { get; set; }
 

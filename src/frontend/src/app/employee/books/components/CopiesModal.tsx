@@ -1,18 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { TitleWithStats } from "./types";
-
-type PhysicalCopyState = "Available" | "Borrowed" | "Reserved" | "Lost" | "Damaged";
 
 interface CopyDto {
   id: string;
   evidenceIdentifier: string;
   titleId: string;
   titleName?: string;
-  state: PhysicalCopyState;
+  state: "Available" | "Borrowed" | "Reserved" | "Lost" | "Damaged";
   purchaseDate: string;
 }
 
@@ -21,13 +19,15 @@ interface CopiesModalProps {
   onClose: () => void;
   title: TitleWithStats | null;
   copies: CopyDto[];
-  onAddCopy: (titleId: string, state: PhysicalCopyState) => void;
+  onAddCopy: (titleId: string, purchaseDate: string) => void;
   onDeleteCopy: (copyId: string) => void;
 }
 
-const COPY_STATE_OPTIONS: PhysicalCopyState[] = ["Available", "Borrowed", "Reserved", "Lost", "Damaged"];
+function getTodayDateValue() {
+  return new Date().toISOString().split("T")[0];
+}
 
-function stateBadgeClass(state: PhysicalCopyState) {
+function stateBadgeClass(state: CopyDto["state"]) {
   switch (state) {
     case "Available":
       return "bg-green-100 text-green-700";
@@ -45,7 +45,13 @@ function stateBadgeClass(state: PhysicalCopyState) {
 }
 
 export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onDeleteCopy }: CopiesModalProps) {
-  const [newCopyState, setNewCopyState] = useState<PhysicalCopyState>("Available");
+  const [purchaseDate, setPurchaseDate] = useState(getTodayDateValue());
+
+  useEffect(() => {
+    if (isOpen) {
+      setPurchaseDate(getTodayDateValue());
+    }
+  }, [isOpen, title?.id]);
 
   if (!title) return null;
 
@@ -56,18 +62,28 @@ export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onDelet
       <div className="p-6 space-y-6">
         <div className="bg-[#F9F8F4] rounded-2xl p-4">
           <h3 className="font-medium text-[#2D3A31] mb-3">Add New Copy</h3>
-          <div className="flex gap-3">
-            <select
-              value={newCopyState}
-              onChange={(e) => setNewCopyState(e.target.value as PhysicalCopyState)}
-              className="flex-1 px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
-            >
-              {COPY_STATE_OPTIONS.map((state) => (
-                <option key={state} value={state}>{state}</option>
-              ))}
-            </select>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="space-y-3">
+              <p className="text-sm text-[#A89F91]">
+                Every newly added physical copy starts as <span className="font-medium text-green-700">Available</span>.
+              </p>
+              <div>
+                <label className="mb-2 block text-sm font-medium text-[#2D3A31]">
+                  Purchase date
+                </label>
+                <input
+                  type="date"
+                  value={purchaseDate}
+                  onChange={(event) => setPurchaseDate(event.target.value)}
+                  className="w-full rounded-xl border border-[#E6E2DA] px-4 py-3 text-sm text-[#2D3A31] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+                />
+              </div>
+            </div>
             <button
-              onClick={() => onAddCopy(title.id, newCopyState)}
+              onClick={() => {
+                onAddCopy(title.id, purchaseDate);
+                setPurchaseDate(getTodayDateValue());
+              }}
               className="px-5 py-3 bg-[#2D3A31] text-white rounded-xl font-medium hover:bg-[#8C9A84] transition-colors"
             >
               Add Copy

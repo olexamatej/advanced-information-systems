@@ -36,7 +36,7 @@ export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
             <h3 className="font-[family-name:var(--font-heading)] font-semibold text-[#2D3A31] mb-1">
               {borrow.titleName}
             </h3>
-            <p className="text-sm text-[#A89F91]">Copy: {borrow.copyId}</p>
+            <p className="text-sm text-[#A89F91]">Physical copy: {borrow.copyId}</p>
           </div>
 
           <div className="flex items-center gap-3 lg:w-48">

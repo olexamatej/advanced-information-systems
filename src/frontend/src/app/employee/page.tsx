@@ -86,7 +86,7 @@ export default function EmployeePage() {
         userName: user ? `${user.name} ${user.surname}` : "Unknown User",
         userEmail: user?.email || "",
         titleName,
-        copyId: copy ? copy.evidenceIdentifier.slice(-8) : borrow.physicalCopyId.slice(-8),
+        copyId: copy ? copy.evidenceIdentifier.slice(-12) : borrow.physicalCopyId.slice(-12),
         borrowState: borrow.borrowState,
         returnState: borrow.returnState === "NotReturned" ? null : borrow.returnState,
         dueDate: borrow.dueDate,
@@ -120,12 +120,12 @@ export default function EmployeePage() {
 
   const handleNewBorrow = async (userId: string, copyId: string, dueDate: string) => {
     try {
-      const created = await apiPost<BorrowDto>("/api/borrows", {
+      await apiPost("/api/borrows", {
         userId,
         physicalCopyId: copyId,
         dueDate: new Date(dueDate).toISOString(),
       });
-      setBorrows((prev) => [created, ...prev]);
+      await fetchData();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to create borrow");
     }
@@ -133,10 +133,8 @@ export default function EmployeePage() {
 
   const handleReturn = async (borrowId: string, returnState: "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged") => {
     try {
-      const updated = await apiPost<BorrowDto>(`/api/borrows/${borrowId}/return`, { returnState });
-      setBorrows((prev) =>
-        prev.map((b) => (b.id === borrowId ? { ...updated, returnState: updated.returnState } : b))
-      );
+      await apiPost(`/api/borrows/${borrowId}/return`, { returnState });
+      await fetchData();
       setIsReturnOpen(false);
       setReturnBorrow(null);
     } catch (err) {
@@ -243,7 +241,13 @@ export default function EmployeePage() {
         )}
       </div>
 
-      <NewBorrowModal isOpen={isNewBorrowOpen} onClose={() => setIsNewBorrowOpen(false)} onSubmit={handleNewBorrow} />
+      <NewBorrowModal
+        isOpen={isNewBorrowOpen}
+        onClose={() => setIsNewBorrowOpen(false)}
+        onSubmit={handleNewBorrow}
+        users={users}
+        copies={copies}
+      />
 
       <ReturnModal
         isOpen={isReturnOpen}

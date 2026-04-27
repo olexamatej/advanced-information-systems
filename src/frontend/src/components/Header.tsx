@@ -16,13 +16,13 @@ const employeeNavLinks = [
   { href: "/employee", label: "Borrows" },
   { href: "/employee/books", label: "Books" },
   { href: "/employee/users", label: "Users" },
+  { href: "/employee/fees", label: "Fees" },
   { href: "/employee/statistics", label: "Statistics" },
 ];
 
 const adminNavLinks = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/users", label: "User Management" },
-  { href: "/admin/fees", label: "Fee Override" },
   { href: "/admin/system", label: "System" },
 ];
 

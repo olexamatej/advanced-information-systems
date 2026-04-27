@@ -1,19 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiGet, apiPost, apiPut } from "@/lib/api/fetch";
+import { apiGet, apiPatch, apiPost, apiPut } from "@/lib/api/fetch";
 import {
   Users,
   Plus,
   Shield,
   UserCheck,
   UserX,
-  Ban,
-  CheckCircle,
-  DollarSign,
   ShieldCheck,
   Briefcase,
   User as UserIcon,
+  PencilLine,
 } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
@@ -61,35 +59,57 @@ interface RoleDto {
   name: string;
 }
 
+interface UserEditFormState {
+  id: Guid;
+  name: string;
+  surname: string;
+  email: string;
+  role: string;
+  userBanned: boolean;
+}
+
 const roleConfig: Record<string, { icon: typeof UserIcon; color: string; label: string }> = {
   Customer: { icon: UserIcon, color: "bg-[#8C9A84]/10 text-[#8C9A84]", label: "Customer" },
   Employee: { icon: Briefcase, color: "bg-blue-100 text-blue-700", label: "Employee" },
   Admin: { icon: ShieldCheck, color: "bg-[#C27B66]/10 text-[#C27B66]", label: "Admin" },
 };
 
+function normalizeRoles(roles: string[]) {
+  return roles.length > 0 ? roles : ["Customer"];
+}
+
+function getPrimaryRole(user: Pick<UserDto, "roles">) {
+  return normalizeRoles(user.roles)[0];
+}
+
 function UserCard({
   user,
-  onToggleBan,
-  onAddFine,
-  onChangeRole,
+  onEdit,
 }: {
   user: UserWithStatsDto;
-  onToggleBan: (id: string) => void;
-  onAddFine: (user: UserWithStatsDto) => void;
-  onChangeRole: (user: UserWithStatsDto) => void;
+  onEdit: (user: UserWithStatsDto) => void;
 }) {
-  const primaryRole = user.roles[0] ?? "Customer";
+  const primaryRole = getPrimaryRole(user);
   const roleStyle = roleConfig[primaryRole] ?? roleConfig.Customer;
   const RoleIcon = roleStyle.icon;
 
   return (
     <div
-      className={`bg-white rounded-2xl border overflow-hidden transition-all hover:shadow-md ${
+      role="button"
+      tabIndex={0}
+      onClick={() => onEdit(user)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onEdit(user);
+        }
+      }}
+      className={`bg-white rounded-2xl border overflow-hidden transition-all hover:shadow-md cursor-pointer ${
         user.userBanned ? "border-[#C27B66]/50" : "border-[#E6E2DA]"
       }`}
     >
       <div className="p-5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4 flex-1 min-w-0">
             <div
               className={`w-12 h-12 rounded-full flex items-center justify-center ${
@@ -101,7 +121,8 @@ function UserCard({
                 strokeWidth={1.5}
               />
             </div>
-            <div className="min-w-0">
+
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-semibold text-[#2D3A31]">
                   {user.name} {user.surname}
@@ -121,49 +142,41 @@ function UserCard({
               <p className="text-sm text-[#A89F91] truncate">{user.email ?? "No email"}</p>
             </div>
           </div>
-          <div className="hidden md:flex items-center gap-6 text-sm">
-            <div className="text-center">
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:min-w-[420px]">
+            <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 text-center">
               <p className="font-bold text-[#2D3A31]">{user.activeBorrows}</p>
-              <p className="text-xs text-[#A89F91]">Active</p>
+              <p className="text-xs text-[#A89F91]">Active loans</p>
             </div>
-            <div className="text-center">
+            <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 text-center">
+              <p className={`font-bold ${user.overdueBorrows > 0 ? "text-[#C27B66]" : "text-[#2D3A31]"}`}>
+                {user.overdueBorrows}
+              </p>
+              <p className="text-xs text-[#A89F91]">Overdue loans</p>
+            </div>
+            <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 text-center">
               <p className="font-bold text-[#2D3A31]">{user.totalBorrows}</p>
-              <p className="text-xs text-[#A89F91]">Total</p>
+              <p className="text-xs text-[#A89F91]">All loans</p>
             </div>
-            <div className="text-center">
+            <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 text-center">
               <p className={`font-bold ${user.unpaidAmount > 0 ? "text-[#C27B66]" : "text-[#2D3A31]"}`}>
                 ${user.unpaidAmount.toFixed(2)}
               </p>
-              <p className="text-xs text-[#A89F91]">Fines</p>
+              <p className="text-xs text-[#A89F91]">Unpaid balance</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+
+          <div className="flex items-center justify-end gap-2">
             <button
-              onClick={() => onChangeRole(user)}
-              className="p-2 text-[#8C9A84] hover:bg-[#8C9A84]/10 rounded-full transition-colors"
-              title="Change Role"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onEdit(user);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"
             >
-              <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-            </button>
-            <button
-              onClick={() => onAddFine(user)}
-              className="p-2 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"
-              title="Add Fine"
-            >
-              <DollarSign className="w-4 h-4" strokeWidth={1.5} />
-            </button>
-            <button
-              onClick={() => onToggleBan(user.id)}
-              className={`p-2 rounded-full transition-colors ${
-                user.userBanned ? "text-green-600 hover:bg-green-50" : "text-[#C27B66] hover:bg-[#C27B66]/10"
-              }`}
-              title={user.userBanned ? "Unban" : "Ban"}
-            >
-              {user.userBanned ? (
-                <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
-              ) : (
-                <Ban className="w-4 h-4" strokeWidth={1.5} />
-              )}
+              <PencilLine className="w-4 h-4" strokeWidth={1.5} />
+              Edit
             </button>
           </div>
         </div>
@@ -182,12 +195,10 @@ export default function AdminUserManagementPage() {
   const [roleFilter, setRoleFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isFineOpen, setIsFineOpen] = useState(false);
-  const [isRoleOpen, setIsRoleOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserWithStatsDto | null>(null);
-  const [newUser, setNewUser] = useState({ name: "", surname: "", email: "", password: "", role: "" });
-  const [newFine, setNewFine] = useState({ amount: "", type: "LateFee", description: "", borrowId: "" });
-  const [newRole, setNewRole] = useState("Customer");
+  const [newUser, setNewUser] = useState({ name: "", surname: "", email: "", password: "", role: "Customer" });
+  const [editUser, setEditUser] = useState<UserEditFormState | null>(null);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -207,6 +218,7 @@ export default function AdminUserManagementPage() {
 
         return {
           ...user,
+          roles: normalizeRoles(user.roles),
           activeBorrows: activeBorrows.length,
           totalBorrows: userBorrows.length,
           overdueBorrows: overdueBorrows.length,
@@ -229,10 +241,8 @@ export default function AdminUserManagementPage() {
       const data = await apiGet<RoleDto[]>("/api/roles");
       setRoles(data);
 
-      if (data.length > 0) {
-        setNewUser((prev) => ({ ...prev, role: prev.role || data[0].name }));
-        setNewRole((prev) => prev || data[0].name);
-      }
+      const defaultRole = data.find((role) => role.name === "Customer")?.name ?? data[0]?.name ?? "Customer";
+      setNewUser((prev) => ({ ...prev, role: prev.role || defaultRole }));
     } catch {
       // ignore
     }
@@ -242,19 +252,6 @@ export default function AdminUserManagementPage() {
     void fetchRoles();
     void fetchUsers();
   }, [fetchRoles, fetchUsers]);
-
-  const availableRoleOptionsForSelectedUser = useMemo(() => {
-    if (!selectedUser) {
-      return roles;
-    }
-
-    const selectedUserRole = selectedUser.roles[0] ?? "Customer";
-    if (selectedUserRole === "Admin") {
-      return roles;
-    }
-
-    return roles.filter((role) => role.name === "Customer" || role.name === "Employee");
-  }, [roles, selectedUser]);
 
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
@@ -270,18 +267,37 @@ export default function AdminUserManagementPage() {
         (statusFilter === "Active" && !user.userBanned) ||
         (statusFilter === "Banned" && user.userBanned);
 
-      const matchesRole = roleFilter === "All" || user.roles.includes(roleFilter);
+      const matchesRole = roleFilter === "All" || normalizeRoles(user.roles).includes(roleFilter);
 
       return matchesSearch && matchesStatus && matchesRole;
     });
   }, [users, searchQuery, statusFilter, roleFilter]);
 
   const stats = useMemo(() => {
-    const activeUsers = users.filter((u) => !u.userBanned).length;
-    const bannedUsers = users.filter((u) => u.userBanned).length;
-    const admins = users.filter((u) => u.roles.includes("Admin")).length;
+    const activeUsers = users.filter((user) => !user.userBanned).length;
+    const bannedUsers = users.filter((user) => user.userBanned).length;
+    const admins = users.filter((user) => normalizeRoles(user.roles).includes("Admin")).length;
     return { totalUsers: users.length, activeUsers, bannedUsers, admins };
   }, [users]);
+
+  const roleOptions = useMemo(
+    () => [{ label: "All Roles", value: "All" }, ...roles.map((role) => ({ label: role.name, value: role.name }))],
+    [roles],
+  );
+
+  const openEditModal = (user: UserWithStatsDto) => {
+    const primaryRole = getPrimaryRole(user);
+    setSelectedUser(user);
+    setEditUser({
+      id: user.id,
+      name: user.name,
+      surname: user.surname,
+      email: user.email ?? "",
+      role: primaryRole,
+      userBanned: user.userBanned,
+    });
+    setIsEditOpen(true);
+  };
 
   const handleCreateUser = async () => {
     try {
@@ -292,14 +308,14 @@ export default function AdminUserManagementPage() {
         password: newUser.password,
       });
 
-      if (newUser.role && newUser.role !== "Customer") {
+      if (newUser.role !== "Customer") {
         await apiPut<UserDto>(`/api/users/${created.id}/roles`, {
           userId: created.id,
           role: newUser.role,
         });
       }
 
-      setNewUser({ name: "", surname: "", email: "", password: "", role: roles[0]?.name ?? "Customer" });
+      setNewUser({ name: "", surname: "", email: "", password: "", role: "Customer" });
       setIsCreateOpen(false);
       await fetchUsers();
     } catch (err) {
@@ -307,54 +323,37 @@ export default function AdminUserManagementPage() {
     }
   };
 
-  const handleToggleBan = async (userId: string) => {
-    try {
-      const user = users.find((u) => u.id === userId);
-      if (!user) return;
+  const handleSaveUser = async () => {
+    if (!selectedUser || !editUser) return;
 
-      if (user.userBanned) {
-        await apiPost<UserDto>(`/api/users/${userId}/unban`);
-      } else {
-        await apiPost<UserDto>(`/api/users/${userId}/ban`);
+    try {
+      await apiPatch<UserDto>(`/api/users/${selectedUser.id}`, {
+        id: editUser.id,
+        name: editUser.name,
+        surname: editUser.surname,
+        email: editUser.email,
+      });
+
+      const currentRole = getPrimaryRole(selectedUser);
+      if (editUser.role !== currentRole) {
+        await apiPut<UserDto>(`/api/users/${selectedUser.id}/roles`, {
+          userId: selectedUser.id,
+          role: editUser.role,
+        });
       }
 
+      if (editUser.userBanned !== selectedUser.userBanned) {
+        await apiPost<UserDto>(
+          `/api/users/${selectedUser.id}/${editUser.userBanned ? "ban" : "unban"}`,
+        );
+      }
+
+      setIsEditOpen(false);
+      setSelectedUser(null);
+      setEditUser(null);
       await fetchUsers();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to update ban status");
-    }
-  };
-
-  const handleChangeRole = async () => {
-    if (!selectedUser) return;
-    if (!availableRoleOptionsForSelectedUser.some((role) => role.name === newRole)) return;
-
-    try {
-      await apiPut<UserDto>(`/api/users/${selectedUser.id}/roles`, {
-        userId: selectedUser.id,
-        role: newRole,
-      });
-      setIsRoleOpen(false);
-      await fetchUsers();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to change role");
-    }
-  };
-
-  const handleAddFine = async () => {
-    if (!selectedUser) return;
-
-    try {
-      await apiPost("/api/fines", {
-        borrowId: newFine.borrowId,
-        amount: parseFloat(newFine.amount),
-        fineType: newFine.type,
-        description: newFine.description || undefined,
-      });
-      setNewFine({ amount: "", type: "LateFee", description: "", borrowId: "" });
-      setIsFineOpen(false);
-      await fetchUsers();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to add fine");
+      alert(err instanceof Error ? err.message : "Failed to update user");
     }
   };
 
@@ -364,21 +363,19 @@ export default function AdminUserManagementPage() {
     setRoleFilter("All");
   };
 
-  const roleOptions = [{ label: "All Roles", value: "All" }, ...roles.map((r) => ({ label: r.name, value: r.name }))];
-
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
       <PageHero
         backHref="/admin"
         backLabel="Back to Dashboard"
         title="User Management"
-        description="Create, manage, and monitor user accounts"
+        description="Click a user to edit account details, review roles, and monitor account health"
         badge={{ icon: Shield, text: "Admin", variant: "admin" }}
         stats={
           <>
             <HeroStatCard icon={Users} value={stats.totalUsers} label="Total Users" color="green" />
-            <HeroStatCard icon={UserCheck} value={stats.activeUsers} label="Active" color="beige" />
-            <HeroStatCard icon={UserX} value={stats.bannedUsers} label="Banned" color="red" />
+            <HeroStatCard icon={UserCheck} value={stats.activeUsers} label="Active Accounts" color="beige" />
+            <HeroStatCard icon={UserX} value={stats.bannedUsers} label="Banned Accounts" color="red" />
             <HeroStatCard icon={ShieldCheck} value={stats.admins} label="Admins" color="orange" />
           </>
         }
@@ -442,26 +439,7 @@ export default function AdminUserManagementPage() {
                   <UserCard
                     key={user.id}
                     user={user}
-                    onToggleBan={handleToggleBan}
-                    onAddFine={(currentUser) => {
-                      setSelectedUser(currentUser);
-                      setIsFineOpen(true);
-                    }}
-                    onChangeRole={(currentUser) => {
-                      const currentUserRole = currentUser.roles[0] ?? "Customer";
-                      const allowedRoles =
-                        currentUserRole === "Admin"
-                          ? roles
-                          : roles.filter((role) => role.name === "Customer" || role.name === "Employee");
-
-                      setSelectedUser(currentUser);
-                      setNewRole(
-                        allowedRoles.find((role) => role.name === currentUserRole)?.name ??
-                          allowedRoles[0]?.name ??
-                          "Customer",
-                      );
-                      setIsRoleOpen(true);
-                    }}
+                    onEdit={openEditModal}
                   />
                 ))}
               </div>
@@ -474,8 +452,8 @@ export default function AdminUserManagementPage() {
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         title="Create New User"
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           void handleCreateUser();
         }}
         submitLabel="Create User"
@@ -485,7 +463,7 @@ export default function AdminUserManagementPage() {
             type="text"
             placeholder="First Name"
             value={newUser.name}
-            onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+            onChange={(event) => setNewUser({ ...newUser, name: event.target.value })}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
             required
           />
@@ -493,7 +471,7 @@ export default function AdminUserManagementPage() {
             type="text"
             placeholder="Last Name"
             value={newUser.surname}
-            onChange={(e) => setNewUser({ ...newUser, surname: e.target.value })}
+            onChange={(event) => setNewUser({ ...newUser, surname: event.target.value })}
             className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
             required
           />
@@ -502,7 +480,7 @@ export default function AdminUserManagementPage() {
           type="email"
           placeholder="Email"
           value={newUser.email}
-          onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+          onChange={(event) => setNewUser({ ...newUser, email: event.target.value })}
           className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
           required
         />
@@ -510,96 +488,114 @@ export default function AdminUserManagementPage() {
           type="password"
           placeholder="Password"
           value={newUser.password}
-          onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+          onChange={(event) => setNewUser({ ...newUser, password: event.target.value })}
           className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
           required
         />
         <select
           value={newUser.role}
-          onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+          onChange={(event) => setNewUser({ ...newUser, role: event.target.value })}
           className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
           required
         >
-          {roles.map((r) => (
-            <option key={r.id} value={r.name}>
-              {r.name}
+          {roles.map((role) => (
+            <option key={role.id} value={role.name}>
+              {role.name}
             </option>
           ))}
         </select>
       </ModalForm>
 
       <ModalForm
-        isOpen={isRoleOpen}
-        onClose={() => setIsRoleOpen(false)}
-        title={`Change Role - ${selectedUser?.name ?? ""} ${selectedUser?.surname ?? ""}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleChangeRole();
+        isOpen={isEditOpen}
+        onClose={() => {
+          setIsEditOpen(false);
+          setEditUser(null);
+          setSelectedUser(null);
         }}
-        submitLabel="Change Role"
+        title={`Edit User - ${selectedUser?.name ?? ""} ${selectedUser?.surname ?? ""}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSaveUser();
+        }}
+        submitLabel="Save User"
+        size="lg"
       >
-        <div className="bg-[#F9F8F4] rounded-2xl p-4 text-center">
-          <p className="text-sm text-[#A89F91]">Current Role</p>
-          <p className="text-xl font-bold text-[#2D3A31]">{selectedUser?.roles[0] ?? "Customer"}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[#2D3A31]">First name</label>
+            <input
+              type="text"
+              value={editUser?.name ?? ""}
+              onChange={(event) =>
+                setEditUser((prev) => (prev ? { ...prev, name: event.target.value } : prev))
+              }
+              className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[#2D3A31]">Last name</label>
+            <input
+              type="text"
+              value={editUser?.surname ?? ""}
+              onChange={(event) =>
+                setEditUser((prev) => (prev ? { ...prev, surname: event.target.value } : prev))
+              }
+              className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+              required
+            />
+          </div>
         </div>
-        <select
-          value={newRole}
-          onChange={(e) => setNewRole(e.target.value)}
-          className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
-        >
-          {availableRoleOptionsForSelectedUser.map((r) => (
-            <option key={r.id} value={r.name}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-      </ModalForm>
 
-      <ModalForm
-        isOpen={isFineOpen}
-        onClose={() => setIsFineOpen(false)}
-        title={`Add Fine - ${selectedUser?.name ?? ""} ${selectedUser?.surname ?? ""}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleAddFine();
-        }}
-        submitLabel="Add Fine"
-      >
-        <input
-          type="text"
-          placeholder="Borrow ID"
-          value={newFine.borrowId}
-          onChange={(e) => setNewFine({ ...newFine, borrowId: e.target.value })}
-          className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
-          required
-        />
-        <input
-          type="number"
-          step="0.01"
-          placeholder="Amount ($)"
-          value={newFine.amount}
-          onChange={(e) => setNewFine({ ...newFine, amount: e.target.value })}
-          className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
-          required
-        />
-        <select
-          value={newFine.type}
-          onChange={(e) => setNewFine({ ...newFine, type: e.target.value })}
-          className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
-        >
-          {["LateFee", "DamageFee", "LostItem", "Other"].map((type) => (
-            <option key={type} value={type}>
-              {type}
-            </option>
-          ))}
-        </select>
-        <textarea
-          value={newFine.description}
-          onChange={(e) => setNewFine({ ...newFine, description: e.target.value })}
-          placeholder="Description (optional)"
-          rows={3}
-          className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 resize-none"
-        />
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-[#2D3A31]">Email address</label>
+          <input
+            type="email"
+            value={editUser?.email ?? ""}
+            onChange={(event) =>
+              setEditUser((prev) => (prev ? { ...prev, email: event.target.value } : prev))
+            }
+            className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+            required
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[#2D3A31]">Role</label>
+            <select
+              value={editUser?.role ?? "Customer"}
+              onChange={(event) =>
+                setEditUser((prev) => (prev ? { ...prev, role: event.target.value } : prev))
+              }
+              className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+            >
+              {roles.map((role) => (
+                <option key={role.id} value={role.name}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[#2D3A31]">Account status</label>
+            <button
+              type="button"
+              onClick={() =>
+                setEditUser((prev) => (prev ? { ...prev, userBanned: !prev.userBanned } : prev))
+              }
+              className={`w-full rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${
+                editUser?.userBanned
+                  ? "bg-[#C27B66] text-white hover:bg-[#A05A45]"
+                  : "bg-green-600 text-white hover:bg-green-700"
+              }`}
+            >
+              {editUser?.userBanned ? "Banned: click to unban" : "Active: click to ban"}
+            </button>
+          </div>
+        </div>
       </ModalForm>
     </main>
   );

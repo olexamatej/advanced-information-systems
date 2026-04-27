@@ -39,6 +39,10 @@ interface FineDto {
   paid: boolean;
 }
 
+function normalizeRoles(roles: string[]) {
+  return roles.length > 0 ? roles : ["Customer"];
+}
+
 export default function EmployeeUserManagementPage() {
   const [users, setUsers] = useState<UserWithStats[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +71,7 @@ export default function EmployeeUserManagementPage() {
 
         return {
           ...user,
+          roles: normalizeRoles(user.roles),
           activeBorrows: activeBorrows.length,
           totalBorrows: userBorrows.length,
           totalFines: userFines.reduce((sum, f) => sum + f.amount, 0),
@@ -149,7 +154,7 @@ export default function EmployeeUserManagementPage() {
         backHref="/employee"
         backLabel="Back to Dashboard"
         title="User Management"
-        description="View users, their borrows, and manage accounts"
+        description="View users, inspect their borrows, and manage account fines"
         badge={{ icon: Users, text: "Staff Portal" }}
         stats={
           <>

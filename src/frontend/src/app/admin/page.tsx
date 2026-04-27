@@ -5,7 +5,6 @@ import { apiGet } from "@/lib/api/fetch";
 import {
   Shield,
   Users,
-  DollarSign,
   Settings,
   AlertCircle,
   CheckCircle,
@@ -79,23 +78,23 @@ export default function AdminDashboard() {
 
   const recentActivity = [
     { type: "user" as const, message: "User John Doe was banned", time: "2 hours ago", icon: Users },
-    { type: "fee" as const, message: "Fine of $15.00 was waived for Alice Smith", time: "4 hours ago", icon: DollarSign },
+    { type: "borrow" as const, message: "Borrow limit updated for staff circulation", time: "4 hours ago", icon: BookOpen },
     { type: "borrow" as const, message: "3 overdue books returned", time: "5 hours ago", icon: BookOpen },
     { type: "system" as const, message: "System backup completed", time: "1 day ago", icon: Settings },
     { type: "user" as const, message: "New user account created: Bob Wilson", time: "1 day ago", icon: Users },
-    { type: "fee" as const, message: "Fine payment received: $25.00", time: "2 days ago", icon: DollarSign },
+    { type: "system" as const, message: "Catalog metadata sync finished", time: "2 days ago", icon: Library },
   ];
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
       <PageHero
         title="Admin Dashboard"
-        description="Manage users, override fees, and configure system settings"
+        description="Manage users, oversee circulation, and configure system settings"
         badge={{ icon: Shield, text: "Administrator Access", variant: "admin" }}
         stats={
           <>
-            <HeroStatCard icon={AlertCircle} value={stats.unpaidFinesCount} label="Unpaid Fines" color="red" />
             <HeroStatCard icon={Ban} value={stats.bannedUsers} label="Banned Users" color="red" />
+            <HeroStatCard icon={AlertCircle} value={stats.overdueBorrows} label="Overdue Borrows" color="orange" />
           </>
         }
       />
@@ -110,14 +109,6 @@ export default function AdminDashboard() {
               subtitle={`${stats.bannedUsers} banned`}
               icon={Users}
               href="/admin/users"
-            />
-            <StatCard
-              title="Outstanding Fines"
-              value={`$${stats.totalUnpaidAmount.toFixed(2)}`}
-              icon={DollarSign}
-              iconBgColor="bg-[#C27B66]/10"
-              textColor="text-[#C27B66]"
-              href="/admin/fees"
             />
             <StatCard
               title="Active Borrows"
@@ -145,17 +136,10 @@ export default function AdminDashboard() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <QuickActionCard
               title="Manage Users"
-              description="Ban/unban users, create accounts, view user details"
+              description="Edit accounts, review roles, and manage member access"
               icon={Users}
               href="/admin/users"
               color="bg-[#2D3A31]"
-            />
-            <QuickActionCard
-              title="Fee Override"
-              description="Waive, modify or clear user fines and fees"
-              icon={DollarSign}
-              href="/admin/fees"
-              color="bg-[#C27B66]"
             />
             <QuickActionCard
               title="System Settings"
@@ -163,6 +147,13 @@ export default function AdminDashboard() {
               icon={Settings}
               href="/admin/system"
               color="bg-[#8C9A84]"
+            />
+            <QuickActionCard
+              title="Staff Operations"
+              description="Open the employee workspace for borrows, returns, and fees"
+              icon={BookOpen}
+              href="/employee"
+              color="bg-[#C27B66]"
             />
           </div>
         </section>

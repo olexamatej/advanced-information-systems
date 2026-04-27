@@ -37,16 +37,10 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
     public async Task<TitleDetailModel?> GetByIdAsync(Guid id)
     {
-        var entity = await unitOfWork.GetRepository<TitleEntity>().Get()
-            .Include(t => t.Authors)
-            .Include(t => t.CoverImage)
-            .Include(t => t.PhysicalCopies)
-            .FirstOrDefaultAsync(t => t.Id == id);
+        var entity = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == id);
 
         if (entity is null) return null;
-        var model = mapper.Map<TitleDetailModel>(entity);
-        model.AvailableCopies = CountAvailableCopies(entity);
-        return model;
+        return MapTitleDetail(entity);
     }
 
     public async Task<TitleAvailabilityModel?> GetAvailabilityAsync(Guid id)
@@ -67,62 +61,106 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
     public async Task<TitleDetailModel> CreateBookAsync(BookCreateModel model)
     {
-        var authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
-            .Where(a => model.AuthorIds.Contains(a.Id))
-            .ToListAsync();
+        var authors = await LoadAuthorsAsync(model.AuthorIds);
 
-        var missingAuthorIds = model.AuthorIds.Except(authors.Select(a => a.Id)).ToList();
-        if (missingAuthorIds.Count > 0)
-            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
+        var entity = new BookEntity
+        {
+            Id = Guid.NewGuid(),
+            TitleName = model.TitleName,
+            Genre = model.Genre,
+            PublicationDate = model.PublicationDate,
+            Pages = model.Pages,
+            Description = NormalizeDescription(model.Description),
+            Isbn = model.Isbn,
+            Authors = authors,
+        };
 
-        var entity = mapper.Map<BookEntity>(model);
-        entity.Id = Guid.NewGuid();
-        entity.Authors = authors;
+        var coverImage = await ResolveCoverImageAsync(model.CoverImageId, model.CoverImageUrl);
+        if (coverImage is not null)
+        {
+            entity.CoverImageId = coverImage.Id;
+            entity.CoverImage = coverImage;
+        }
 
-        var created = await unitOfWork.GetRepository<BookEntity>().InsertAsync(entity);
+        await unitOfWork.GetRepository<BookEntity>().InsertAsync(entity);
         await unitOfWork.CommitAsync();
-        return mapper.Map<TitleDetailModel>(created);
+
+        var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)
+            ?? throw new KeyNotFoundException($"Title {entity.Id} not found.");
+        return MapTitleDetail(created);
     }
 
     public async Task<TitleDetailModel> CreateMagazineAsync(MagazineCreateModel model)
     {
-        var authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
-            .Where(a => model.AuthorIds.Contains(a.Id))
-            .ToListAsync();
+        var authors = await LoadAuthorsAsync(model.AuthorIds);
 
-        var missingAuthorIds = model.AuthorIds.Except(authors.Select(a => a.Id)).ToList();
-        if (missingAuthorIds.Count > 0)
-            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
+        var entity = new MagazineEntity
+        {
+            Id = Guid.NewGuid(),
+            TitleName = model.TitleName,
+            Genre = model.Genre,
+            PublicationDate = model.PublicationDate,
+            Pages = model.Pages,
+            Description = NormalizeDescription(model.Description),
+            Issn = model.Issn,
+            Authors = authors,
+        };
 
-        var entity = mapper.Map<MagazineEntity>(model);
-        entity.Id = Guid.NewGuid();
-        entity.Authors = authors;
+        var coverImage = await ResolveCoverImageAsync(model.CoverImageId, model.CoverImageUrl);
+        if (coverImage is not null)
+        {
+            entity.CoverImageId = coverImage.Id;
+            entity.CoverImage = coverImage;
+        }
 
-        var created = await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(entity);
+        await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(entity);
         await unitOfWork.CommitAsync();
-        return mapper.Map<TitleDetailModel>(created);
+
+        var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)
+            ?? throw new KeyNotFoundException($"Title {entity.Id} not found.");
+        return MapTitleDetail(created);
     }
 
     public async Task<TitleDetailModel> UpdateAsync(TitleUpdateModel model)
     {
-        var existing = await unitOfWork.GetRepository<TitleEntity>().Get(true)
-            .Include(t => t.Authors)
+        var existing = await GetTitleQuery(tracked: true)
             .FirstOrDefaultAsync(t => t.Id == model.Id)
             ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
 
-        mapper.Map(model, existing);
-        if (model.CoverImageId.HasValue)
-            existing.CoverImageId = model.CoverImageId.Value;
-        existing.Authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
-            .Where(a => model.AuthorIds.Contains(a.Id))
-            .ToListAsync();
+        existing.TitleName = model.TitleName;
+        existing.Genre = model.Genre;
+        existing.PublicationDate = model.PublicationDate;
+        existing.Pages = model.Pages;
+        existing.Description = NormalizeDescription(model.Description);
+
+        if (model.CoverImageUrl is not null)
+        {
+            if (string.IsNullOrWhiteSpace(model.CoverImageUrl))
+            {
+                existing.CoverImageId = null;
+                existing.CoverImage = null;
+            }
+            else
+            {
+                var coverImage = await ResolveCoverImageAsync(null, model.CoverImageUrl);
+                existing.CoverImageId = coverImage!.Id;
+                existing.CoverImage = coverImage;
+            }
+        }
+        else if (model.CoverImageId.HasValue)
+        {
+            var coverImage = await ResolveCoverImageAsync(model.CoverImageId, null);
+            existing.CoverImageId = coverImage!.Id;
+            existing.CoverImage = coverImage;
+        }
+
+        existing.Authors = await LoadAuthorsAsync(model.AuthorIds);
 
         await unitOfWork.CommitAsync();
-        
-        var updated = await unitOfWork.GetRepository<TitleEntity>().Get()
-            .Include(t => t.PhysicalCopies).Include(t => t.Authors)
-            .FirstOrDefaultAsync(t => t.Id == model.Id) ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
-        return mapper.Map<TitleDetailModel>(updated) with { AvailableCopies = CountAvailableCopies(updated) };
+
+        var updated = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == model.Id)
+            ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
+        return MapTitleDetail(updated);
     }
 
     public async Task DeleteAsync(Guid id)
@@ -133,4 +171,100 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
     private static int CountAvailableCopies(TitleEntity title)
         => title.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available);
+
+    private static string? NormalizeDescription(string? description)
+        => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+
+    private IQueryable<TitleEntity> GetTitleQuery(bool tracked = false)
+        => unitOfWork.GetRepository<TitleEntity>().Get(tracked)
+            .Include(t => t.Authors)
+            .Include(t => t.CoverImage)
+            .Include(t => t.PhysicalCopies);
+
+    private TitleDetailModel MapTitleDetail(TitleEntity entity)
+    {
+        var model = mapper.Map<TitleDetailModel>(entity);
+        model.AvailableCopies = CountAvailableCopies(entity);
+        return model;
+    }
+
+    private async Task<List<AuthorEntity>> LoadAuthorsAsync(IEnumerable<Guid> authorIds)
+    {
+        var authorIdList = authorIds.Distinct().ToList();
+        var authors = await unitOfWork.GetRepository<AuthorEntity>().Get(true)
+            .Where(a => authorIdList.Contains(a.Id))
+            .ToListAsync();
+
+        var missingAuthorIds = authorIdList.Except(authors.Select(a => a.Id)).ToList();
+        if (missingAuthorIds.Count > 0)
+            throw new DomainException($"Author(s) not found: {string.Join(", ", missingAuthorIds)}.");
+
+        return authors;
+    }
+
+    private async Task<FileEntity?> ResolveCoverImageAsync(Guid? coverImageId, string? coverImageUrl)
+    {
+        var normalizedUrl = NormalizeCoverImageUrl(coverImageUrl);
+        if (normalizedUrl is not null)
+        {
+            var fileRepository = unitOfWork.GetRepository<FileEntity>();
+            var existingFile = await fileRepository.Get(true)
+                .FirstOrDefaultAsync(file => file.Url == normalizedUrl);
+
+            if (existingFile is not null)
+            {
+                return existingFile;
+            }
+
+            var fileEntity = new FileEntity
+            {
+                Id = Guid.NewGuid(),
+                Url = normalizedUrl,
+                Key = $"external-url/{Guid.NewGuid()}",
+                FileType = "image/external-url",
+                UploadDate = DateTime.UtcNow,
+            };
+
+            await fileRepository.InsertAsync(fileEntity);
+            return fileEntity;
+        }
+
+        if (!coverImageId.HasValue)
+        {
+            return null;
+        }
+
+        var existingById = await unitOfWork.GetRepository<FileEntity>().Get(true)
+            .FirstOrDefaultAsync(file => file.Id == coverImageId.Value);
+
+        return existingById
+            ?? throw new DomainException($"Cover image file {coverImageId.Value} not found.");
+    }
+
+    private static string? NormalizeCoverImageUrl(string? coverImageUrl)
+    {
+        if (coverImageUrl is null)
+        {
+            return null;
+        }
+
+        var trimmedUrl = coverImageUrl.Trim();
+        if (trimmedUrl.Length == 0)
+        {
+            return null;
+        }
+
+        if (trimmedUrl.StartsWith("/"))
+        {
+            return trimmedUrl;
+        }
+
+        if (Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var parsedUrl) &&
+            (parsedUrl.Scheme == Uri.UriSchemeHttp || parsedUrl.Scheme == Uri.UriSchemeHttps))
+        {
+            return trimmedUrl;
+        }
+
+        throw new DomainException("Cover image URL must be an absolute http(s) URL or start with '/'.");
+    }
 }

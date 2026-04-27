@@ -1,15 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { ModalForm } from "@/components/ui/Modal";
 import { apiGet } from "@/lib/api/fetch";
-import { TitleWithStats } from "./types";
-
-interface AuthorDto {
-  id: string;
-  name: string;
-  surname: string;
-}
+import { AuthorDto, TitleWithStats } from "./types";
 
 interface TitleDetailDto {
   id: string;
@@ -32,6 +27,7 @@ interface BookPayload {
   type: "book" | "magazine";
   titleName: string;
   description: string;
+  coverImageUrl: string;
   publicationDate: string;
   pages: number;
   genre: string;
@@ -44,14 +40,16 @@ interface BookModalProps {
   isOpen: boolean;
   onClose: () => void;
   book: TitleWithStats | null;
+  authors: AuthorDto[];
   onSave: (payload: BookPayload) => Promise<void>;
 }
 
-export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
+export function BookModal({ isOpen, onClose, book, authors, onSave }: BookModalProps) {
   const [formData, setFormData] = useState({
     type: "book" as "book" | "magazine",
     titleName: "",
     description: "",
+    coverImageUrl: "",
     publicationDate: "",
     pages: 1,
     genre: "Fiction",
@@ -59,7 +57,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
     issn: "",
     authorIds: [] as string[],
   });
-  const [authors, setAuthors] = useState<AuthorDto[]>([]);
+  const [authorSearchQuery, setAuthorSearchQuery] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -69,12 +67,8 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    Promise.all([
-      apiGet<AuthorDto[]>("/api/authors"),
-      apiGet<{ genres: string[] }>("/api/catalog/meta"),
-    ])
-      .then(([authorsRes, meta]) => {
-        setAuthors(authorsRes);
+    apiGet<{ genres: string[] }>("/api/catalog/meta")
+      .then((meta) => {
         setGenres(meta.genres);
       })
       .catch(() => {
@@ -85,6 +79,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
+    setAuthorSearchQuery("");
     if (book) {
       setLoading(true);
       apiGet<TitleDetailDto>(`/api/inventory/titles/${book.id}`)
@@ -93,6 +88,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
             type: detail.type.toLowerCase() as "book" | "magazine",
             titleName: detail.titleName,
             description: detail.description || "",
+            coverImageUrl: detail.coverImage || "",
             publicationDate: detail.publicationDate ? detail.publicationDate.split("T")[0] : "",
             pages: detail.pages,
             genre: detail.genre,
@@ -107,6 +103,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
             type: book.type,
             titleName: book.title,
             description: book.description || "",
+            coverImageUrl: book.coverImage || "",
             publicationDate: book.publicationDate ? book.publicationDate.split("T")[0] : "",
             pages: book.pages,
             genre: book.genre,
@@ -121,6 +118,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
         type: "book",
         titleName: "",
         description: "",
+        coverImageUrl: "",
         publicationDate: "",
         pages: 1,
         genre: genres[0] || "Fiction",
@@ -131,6 +129,60 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
     }
   }, [book, isOpen, genres]);
 
+  useEffect(() => {
+    const availableAuthorIds = new Set(authors.map((author) => author.id));
+    setFormData((current) => {
+      const nextAuthorIds = current.authorIds.filter((authorId) =>
+        availableAuthorIds.has(authorId)
+      );
+
+      if (nextAuthorIds.length === current.authorIds.length) {
+        return current;
+      }
+
+      return {
+        ...current,
+        authorIds: nextAuthorIds,
+      };
+    });
+  }, [authors]);
+
+  const selectedAuthors = useMemo(() => {
+    return authors
+      .filter((author) => formData.authorIds.includes(author.id))
+      .sort((left, right) =>
+        `${left.name} ${left.surname}`.localeCompare(`${right.name} ${right.surname}`)
+      );
+  }, [authors, formData.authorIds]);
+
+  const authorOptions = useMemo(() => {
+    const normalizedQuery = authorSearchQuery.trim().toLowerCase();
+    const sortedAuthors = [...authors].sort((left, right) =>
+      `${left.name} ${left.surname}`.localeCompare(`${right.name} ${right.surname}`)
+    );
+
+    if (!normalizedQuery) {
+      return sortedAuthors
+        .filter((author) => !formData.authorIds.includes(author.id))
+        .slice(0, 10);
+    }
+
+    return sortedAuthors.filter(
+      (author) =>
+        !formData.authorIds.includes(author.id) &&
+        `${author.name} ${author.surname}`.toLowerCase().includes(normalizedQuery)
+    );
+  }, [authorSearchQuery, authors, formData.authorIds]);
+
+  const toggleAuthor = (authorId: string) => {
+    setFormData((current) => ({
+      ...current,
+      authorIds: current.authorIds.includes(authorId)
+        ? current.authorIds.filter((id) => id !== authorId)
+        : [...current.authorIds, authorId],
+    }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -140,6 +192,7 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
         type: formData.type,
         titleName: formData.titleName,
         description: formData.description,
+        coverImageUrl: formData.coverImageUrl.trim(),
         publicationDate: formData.publicationDate,
         pages: formData.pages,
         genre: formData.genre,
@@ -212,6 +265,20 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
             />
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-[#2D3A31] mb-2">Cover Image URL</label>
+            <input
+              type="text"
+              value={formData.coverImageUrl}
+              onChange={(e) => setFormData({ ...formData, coverImageUrl: e.target.value })}
+              placeholder="https://example.com/cover.jpg or /covers/local-cover.jpg"
+              className="w-full px-4 py-3 rounded-xl border border-[#E6E2DA] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50 focus:border-[#8C9A84] transition-all"
+            />
+            <p className="mt-2 text-xs text-[#A89F91]">
+              Optional. You can use an external `https://` image or an internal path like `/covers/book.jpg`.
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-[#2D3A31] mb-2">Genre</label>
@@ -269,26 +336,80 @@ export function BookModal({ isOpen, onClose, book, onSave }: BookModalProps) {
 
           <div>
             <label className="block text-sm font-medium text-[#2D3A31] mb-2">Authors</label>
-            <div className="flex flex-wrap gap-2 p-3 border border-[#E6E2DA] rounded-xl max-h-32 overflow-y-auto">
-              {authors.map((author) => (
-                <button
-                  key={author.id}
-                  type="button"
-                  onClick={() => {
-                    const newIds = formData.authorIds.includes(author.id)
-                      ? formData.authorIds.filter((id) => id !== author.id)
-                      : [...formData.authorIds, author.id];
-                    setFormData({ ...formData, authorIds: newIds });
-                  }}
-                  className={`px-3 py-1.5 rounded-full text-sm transition-all ${
-                    formData.authorIds.includes(author.id)
-                      ? "bg-[#2D3A31] text-white"
-                      : "bg-[#F9F8F4] text-[#2D3A31] hover:bg-[#E6E2DA]"
-                  }`}
-                >
-                  {author.name} {author.surname}
-                </button>
-              ))}
+            <div className="rounded-2xl border border-[#E6E2DA] bg-[#FCFBF8] p-4 space-y-4">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A89F91]"
+                  strokeWidth={1.5}
+                />
+                <input
+                  type="text"
+                  value={authorSearchQuery}
+                  onChange={(event) => setAuthorSearchQuery(event.target.value)}
+                  placeholder="Filter authors by first or last name..."
+                  className="w-full rounded-xl border border-[#E6E2DA] py-3 pl-11 pr-4 text-sm text-[#2D3A31] transition-all focus:border-[#8C9A84] focus:outline-none focus:ring-2 focus:ring-[#8C9A84]/50"
+                />
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-[#A89F91]">
+                  Selected authors
+                </p>
+                {selectedAuthors.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#E6E2DA] px-4 py-3 text-sm text-[#A89F91]">
+                    No authors selected yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedAuthors.map((author) => (
+                      <button
+                        key={author.id}
+                        type="button"
+                        onClick={() => toggleAuthor(author.id)}
+                        className="rounded-full bg-[#2D3A31] px-3 py-1.5 text-sm text-white transition-colors hover:bg-[#1F2A23]"
+                      >
+                        {author.name} {author.surname}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#A89F91]">
+                    Available authors
+                  </p>
+                  <p className="text-xs text-[#A89F91]">
+                    {authorSearchQuery.trim() === ""
+                      ? "Showing 10 authors. Start typing to narrow the list."
+                      : `${authorOptions.length} matches`}
+                  </p>
+                </div>
+
+                {authorOptions.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#E6E2DA] px-4 py-3 text-sm text-[#A89F91]">
+                    No authors match this filter.
+                  </div>
+                ) : (
+                  <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
+                    {authorOptions.map((author) => (
+                      <button
+                        key={author.id}
+                        type="button"
+                        onClick={() => toggleAuthor(author.id)}
+                        className={`rounded-full px-3 py-1.5 text-sm transition-all ${
+                          formData.authorIds.includes(author.id)
+                            ? "bg-[#2D3A31] text-white"
+                            : "bg-[#F9F8F4] text-[#2D3A31] hover:bg-[#E6E2DA]"
+                        }`}
+                      >
+                        {author.name} {author.surname}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </>

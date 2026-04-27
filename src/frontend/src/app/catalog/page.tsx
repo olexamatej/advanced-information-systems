@@ -16,7 +16,7 @@ import {
   Library,
   ArrowRight,
 } from "lucide-react";
-import { getGenreStyle, svgPatterns } from "@/lib/theme";
+import { svgPatterns } from "@/lib/theme";
 import GenreBadge from "@/components/ui/GenreBadge";
 import TypeBadge from "@/components/ui/TypeBadge";
 import AvailabilityBadge from "@/components/ui/AvailabilityBadge";
@@ -25,6 +25,7 @@ import StatsItem from "@/components/ui/StatsItem";
 import EmptyState from "@/components/ui/EmptyState";
 import TitleMeta from "@/components/ui/TitleMeta";
 import HeroBackground from "@/components/ui/HeroBackground";
+import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 
 interface CatalogTitle {
   id: string;
@@ -34,6 +35,7 @@ interface CatalogTitle {
   pages: number;
   genre: string;
   description: string | null;
+  coverImage?: string | null;
   authors: { name: string; surname: string }[];
   totalCopies: number;
   availableCopies: number;
@@ -163,7 +165,6 @@ function GridCard({
   const totalCopies = title.totalCopies;
   const availableCopies = title.availableCopies;
   const isAvailable = availableCopies > 0;
-  const genreStyle = getGenreStyle(title.genre as any);
   const isEven = index % 2 === 0;
 
   return (
@@ -177,8 +178,13 @@ function GridCard({
       onMouseLeave={() => onHover(null)}
     >
       {/* Cover */}
-      <div
-        className={`h-52 bg-gradient-to-br ${genreStyle.gradient} relative overflow-hidden`}
+      <TitleCoverArtwork
+        title={title.title}
+        type={title.type}
+        genre={title.genre}
+        coverImage={title.coverImage}
+        className={`h-52 relative overflow-hidden`}
+        fallbackContentClassName="text-6xl opacity-30 mb-2"
       >
         <div
           className="absolute inset-0 opacity-10"
@@ -191,12 +197,6 @@ function GridCard({
 
         <div className="absolute top-4 right-4">
           <AvailabilityBadge isAvailable={isAvailable} variant="glass" />
-        </div>
-
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-6xl opacity-30 mb-2">
-            {title.type === "book" ? "📚" : "📰"}
-          </div>
         </div>
 
         <div
@@ -212,7 +212,7 @@ function GridCard({
             />
           </button>
         </div>
-      </div>
+      </TitleCoverArtwork>
 
       {/* Content */}
       <div className="p-6">
@@ -246,7 +246,6 @@ function ListCard({ title }: { title: CatalogTitle }) {
   const totalCopies = title.totalCopies;
   const availableCopies = title.availableCopies;
   const isAvailable = availableCopies > 0;
-  const genreStyle = getGenreStyle(title.genre as any);
 
   return (
     <Link
@@ -255,8 +254,13 @@ function ListCard({ title }: { title: CatalogTitle }) {
       className="group block bg-white rounded-3xl shadow-sm border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-500"
     >
       <div className="flex flex-col sm:flex-row">
-        <div
-          className={`w-full sm:w-1.5 bg-gradient-to-b ${genreStyle.gradient}`}
+        <TitleCoverArtwork
+          title={title.title}
+          type={title.type}
+          genre={title.genre}
+          coverImage={title.coverImage}
+          className="h-44 w-full overflow-hidden sm:h-auto sm:w-32 flex-shrink-0"
+          fallbackContentClassName="text-5xl opacity-35"
         />
 
         <div className="flex-1 p-6 flex flex-col sm:flex-row sm:items-center gap-6">

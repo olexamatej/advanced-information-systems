@@ -22,5 +22,8 @@ public record TitleUpdateModel
 
     public Guid? CoverImageId { get; set; }
 
+    [MaxLength(2048)]
+    public string? CoverImageUrl { get; set; }
+
     public ICollection<Guid> AuthorIds { get; set; } = [];
 }

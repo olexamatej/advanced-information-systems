@@ -20,6 +20,9 @@ public record MagazineCreateModel
 
     public Guid? CoverImageId { get; set; }
 
+    [MaxLength(2048)]
+    public string? CoverImageUrl { get; set; }
+
     [Required, MaxLength(9)]
     public required string Issn { get; set; }
 

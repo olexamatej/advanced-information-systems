@@ -1,18 +1,19 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Library, Plus, Book as BookIcon, Newspaper, Copy } from "lucide-react";
+import { Library, Plus, Book as BookIcon, Newspaper, Copy, PenSquare } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api/fetch";
-import { TitleWithStats } from "./components/types";
+import { AuthorDto, TitleWithStats } from "./components/types";
 import { BookCard } from "./components/BookCard";
 import { BookModal } from "./components/BookModal";
 import { CopiesModal } from "./components/CopiesModal";
 import { DeleteModal } from "./components/DeleteModal";
+import { AuthorManagementModal } from "./components/AuthorManagementModal";
 
 interface TitleListItemDto {
   id: string;
@@ -38,11 +39,22 @@ interface CopyDto {
   purchaseDate: string;
 }
 
+interface BorrowDto {
+  id: string;
+  userId: string;
+  physicalCopyId: string;
+  borrowTimeStamp: string;
+  dueDate: string;
+  borrowState: string;
+  returnState: string;
+}
+
 interface BookPayload {
   id?: string;
   type: "book" | "magazine";
   titleName: string;
   description: string;
+  coverImageUrl: string;
   publicationDate: string;
   pages: number;
   genre: string;
@@ -51,9 +63,21 @@ interface BookPayload {
   authorIds: string[];
 }
 
+interface AuthorPayload {
+  id?: string;
+  name: string;
+  surname: string;
+}
+
+const sortAuthors = (items: AuthorDto[]) =>
+  [...items].sort((left, right) =>
+    `${left.name} ${left.surname}`.localeCompare(`${right.name} ${right.surname}`)
+  );
+
 export default function BookManagementPage() {
   const [titles, setTitles] = useState<TitleWithStats[]>([]);
   const [copies, setCopies] = useState<CopyDto[]>([]);
+  const [authors, setAuthors] = useState<AuthorDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -63,16 +87,35 @@ export default function BookManagementPage() {
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [isCopiesModalOpen, setIsCopiesModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isAuthorModalOpen, setIsAuthorModalOpen] = useState(false);
   const [selectedBook, setSelectedBook] = useState<TitleWithStats | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [titlesRes, copiesRes] = await Promise.all([
+      const [titlesRes, copiesRes, borrowsRes, authorsRes] = await Promise.all([
         apiGet<TitleListItemDto[]>("/api/inventory/titles"),
         apiGet<CopyDto[]>("/api/inventory/copies"),
+        apiGet<BorrowDto[]>("/api/borrows"),
+        apiGet<AuthorDto[]>("/api/authors"),
       ]);
+
+      const copyTitleMap = new Map(copiesRes.map((copy) => [copy.id, copy.titleId]));
+      const activeBorrowsByTitle = borrowsRes.reduce((counts, borrow) => {
+        if (borrow.borrowState !== "Active") {
+          return counts;
+        }
+
+        const titleId = copyTitleMap.get(borrow.physicalCopyId);
+        if (!titleId) {
+          return counts;
+        }
+
+        counts.set(titleId, (counts.get(titleId) ?? 0) + 1);
+        return counts;
+      }, new Map<string, number>());
+
       const mapped = titlesRes.map((t) => ({
         id: t.id,
         title: t.titleName,
@@ -89,10 +132,11 @@ export default function BookManagementPage() {
         availableCopies: t.availableCopies,
         avgRating: 0,
         reviewCount: 0,
-        activeBorrows: 0,
+        activeBorrows: activeBorrowsByTitle.get(t.id) ?? 0,
       }));
       setTitles(mapped);
       setCopies(copiesRes);
+      setAuthors(sortAuthors(authorsRes));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data");
     } finally {
@@ -143,6 +187,7 @@ export default function BookManagementPage() {
         id: payload.id,
         titleName: payload.titleName,
         description: payload.description,
+        coverImageUrl: payload.coverImageUrl,
         publicationDate: payload.publicationDate,
         pages: payload.pages,
         genre: payload.genre,
@@ -154,6 +199,8 @@ export default function BookManagementPage() {
             ? {
                 ...t,
                 title: updated.titleName,
+                description: payload.description,
+                coverImage: updated.coverImage,
                 genre: updated.genre,
                 publicationDate: updated.publicationDate,
                 pages: updated.pages,
@@ -170,6 +217,7 @@ export default function BookManagementPage() {
       const created = await apiPost<TitleListItemDto>(endpoint, {
         titleName: payload.titleName,
         description: payload.description,
+        coverImageUrl: payload.coverImageUrl,
         publicationDate: payload.publicationDate,
         pages: payload.pages,
         genre: payload.genre,
@@ -212,17 +260,48 @@ export default function BookManagementPage() {
     }
   };
 
-  const handleAddCopy = async (titleId: string, state: CopyDto["state"]) => {
+  const handleSaveAuthor = async (payload: AuthorPayload) => {
+    if (payload.id) {
+      const updated = await apiPut<AuthorDto>(`/api/authors/${payload.id}`, payload);
+      setAuthors((prev) =>
+        sortAuthors(prev.map((author) => (author.id === updated.id ? updated : author)))
+      );
+      setTitles((prev) =>
+        prev.map((title) => ({
+          ...title,
+          authors: title.authors.map((author) =>
+            author.id === updated.id ? updated : author
+          ),
+        }))
+      );
+    } else {
+      const created = await apiPost<AuthorDto>("/api/authors", payload);
+      setAuthors((prev) => sortAuthors([...prev, created]));
+    }
+  };
+
+  const handleDeleteAuthor = async (author: AuthorDto) => {
+    await apiDelete(`/api/authors/${author.id}`);
+    setAuthors((prev) => prev.filter((item) => item.id !== author.id));
+    setTitles((prev) =>
+      prev.map((title) => ({
+        ...title,
+        authors: title.authors.filter((item) => item.id !== author.id),
+      }))
+    );
+  };
+
+  const handleAddCopy = async (titleId: string, purchaseDate: string) => {
     try {
       const created = await apiPost<CopyDto>("/api/inventory/copies", {
         titleId,
-        purchaseDate: new Date().toISOString(),
-        state,
+        purchaseDate: new Date(`${purchaseDate}T00:00:00`).toISOString(),
+        state: "Available",
       });
       setCopies((prev) => [...prev, created]);
       setTitles((prev) =>
         prev.map((t) =>
-          t.id === titleId ? { ...t, totalCopies: t.totalCopies + 1, availableCopies: state === "Available" ? t.availableCopies + 1 : t.availableCopies } : t
+          t.id === titleId ? { ...t, totalCopies: t.totalCopies + 1, availableCopies: t.availableCopies + 1 } : t
         )
       );
     } catch (err) {
@@ -319,13 +398,22 @@ export default function BookManagementPage() {
           onClear={clearFilters}
           hasFilters={searchQuery !== "" || typeFilter !== "All" || genreFilter !== "All"}
           actionButton={
-            <button
-              onClick={openAddModal}
-              className="flex items-center gap-2 px-5 py-3 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"
-            >
-              <Plus className="w-4 h-4" strokeWidth={1.5} />
-              Add Book
-            </button>
+            <>
+              <button
+                onClick={() => setIsAuthorModalOpen(true)}
+                className="flex items-center gap-2 px-5 py-3 border border-[#E6E2DA] text-[#2D3A31] rounded-full text-sm font-medium hover:bg-[#F9F8F4] transition-colors"
+              >
+                <PenSquare className="w-4 h-4" strokeWidth={1.5} />
+                Manage Authors
+              </button>
+              <button
+                onClick={openAddModal}
+                className="flex items-center gap-2 px-5 py-3 bg-[#2D3A31] text-white rounded-full text-sm font-medium hover:bg-[#8C9A84] transition-colors"
+              >
+                <Plus className="w-4 h-4" strokeWidth={1.5} />
+                Add Book
+              </button>
+            </>
           }
         >
           <FilterSelect
@@ -384,7 +472,16 @@ export default function BookManagementPage() {
           setSelectedBook(null);
         }}
         book={selectedBook}
+        authors={authors}
         onSave={handleSaveBook}
+      />
+
+      <AuthorManagementModal
+        isOpen={isAuthorModalOpen}
+        onClose={() => setIsAuthorModalOpen(false)}
+        authors={authors}
+        onSave={handleSaveAuthor}
+        onDelete={handleDeleteAuthor}
       />
 
       <CopiesModal

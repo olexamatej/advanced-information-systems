@@ -3,7 +3,7 @@
 import { Copy, Star, BookOpen, Edit, Trash2 } from "lucide-react";
 import GenreBadge from "@/components/ui/GenreBadge";
 import TypeBadge from "@/components/ui/TypeBadge";
-import { getGenreStyle } from "@/lib/theme";
+import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 import { TitleWithStats } from "./types";
 
 interface BookCardProps {
@@ -14,15 +14,19 @@ interface BookCardProps {
 }
 
 export function BookCard({ book, onEdit, onManageCopies, onDelete }: BookCardProps) {
-  const genreStyle = getGenreStyle(book.genre as any);
   const isAvailable = book.availableCopies > 0;
 
   return (
     <div className="group bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-300">
       <div className="flex flex-col sm:flex-row">
-        <div className={`w-full sm:w-32 h-32 sm:h-auto bg-gradient-to-br ${genreStyle.gradient} flex items-center justify-center flex-shrink-0`}>
-          <span className="text-5xl opacity-50">{book.type === "book" ? "📚" : "📰"}</span>
-        </div>
+        <TitleCoverArtwork
+          title={book.title}
+          type={book.type}
+          genre={book.genre}
+          coverImage={book.coverImage}
+          className="w-full sm:w-36 h-40 sm:h-auto flex-shrink-0 overflow-hidden"
+          fallbackContentClassName="text-5xl opacity-50"
+        />
 
         <div className="flex-1 p-5">
           <div className="flex items-start justify-between gap-4">

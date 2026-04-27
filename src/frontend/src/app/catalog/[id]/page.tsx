@@ -27,6 +27,7 @@ import AvailabilityBar from "@/components/ui/AvailabilityBar";
 import InfoCard from "@/components/ui/InfoCard";
 import HeroBackground from "@/components/ui/HeroBackground";
 import ActionButton from "@/components/ui/ActionButton";
+import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 
 // Back Navigation Component
 function BackNav() {
@@ -56,21 +57,27 @@ function CoverImage({
   title,
   genre,
   type,
+  coverImage,
 }: {
   title: string;
   genre: string;
   type: "book" | "magazine";
+  coverImage?: string | null;
 }) {
   const genreStyle = getGenreStyle(genre as any);
-  const isBook = type === "book";
 
   return (
     <div className="relative">
       <div
         className={`absolute -inset-4 bg-gradient-to-br ${genreStyle.gradient} rounded-[3rem] opacity-20 blur-2xl`}
       />
-      <div
-        className={`relative aspect-[3/4] rounded-[2rem] overflow-hidden bg-gradient-to-br ${genreStyle.gradient} shadow-2xl`}
+      <TitleCoverArtwork
+        title={title}
+        type={type}
+        genre={genre}
+        coverImage={coverImage}
+        className="relative aspect-[3/4] rounded-[2rem] overflow-hidden shadow-2xl"
+        fallbackContentClassName="text-7xl lg:text-8xl mb-4 opacity-40"
       >
         <div
           className="absolute inset-0 opacity-10"
@@ -82,16 +89,13 @@ function CoverImage({
         </div>
 
         <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-white">
-          <div className="text-7xl lg:text-8xl mb-4 opacity-40">
-            {isBook ? "📚" : "📰"}
-          </div>
           <h2 className="font-[family-name:var(--font-heading)] text-xl lg:text-2xl font-semibold leading-tight">
             {title}
           </h2>
         </div>
 
         <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/30 to-transparent" />
-      </div>
+      </TitleCoverArtwork>
     </div>
   );
 }
@@ -539,6 +543,7 @@ export default function BookDetailPage() {
                 title={title.title}
                 genre={title.genre}
                 type={title.type}
+                coverImage={title.coverImage}
               />
             </div>
 

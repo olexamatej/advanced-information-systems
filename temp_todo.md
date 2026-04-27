@@ -1,7 +1,7 @@
 # TODO
 
-- [ ] Dorobiť endpointy
-- [ ] Dorobiť uploadovanie obrázkov
+- [x] Dorobiť endpointy
+- [x] Dorobiť uploadovanie obrázkov
 - [x] ID fyzických kópií - ponechane GUID, načítavanie cez QR
 - [ ] Audit BE
 - [ ] Fixnuť readme
@@ -14,12 +14,14 @@ Admin:
 Employee:
 - [ ] Štatistiky
 - [ ] Manažment pokút
-- [ ] Spravovanie kníh
+- [ ] Uživatelia
+- [x] Spravovanie kníh
 - [x] spravovanie vypožičiek
-- [ ] autori
+- [x] autori
 
 Customer:
-- [ ]
+- [ ] požičávanie
+- [ ] účet
 
 ## ???
 

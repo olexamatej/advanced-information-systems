@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import HeroBackground from "@/components/ui/HeroBackground";
 import { apiGet } from "@/lib/api/fetch";
+import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 
 interface AuthorDto {
   id: string;
@@ -27,7 +28,7 @@ interface TitleListItemDto {
   pages: number;
   genre: string;
   description: string | null;
-  coverImageId: string | null;
+  coverImage?: string | null;
   authors: AuthorDto[];
   totalCopies: number;
   availableCopies: number;
@@ -127,29 +128,33 @@ export default function HomePage() {
               <Link
                 key={t.id}
                 href={`/catalog/${t.id}`}
-                className="group block bg-white rounded-2xl border border-[#E6E2DA] p-6 hover:border-[#8C9A84]/50 transition-all duration-300"
+                className="group block overflow-hidden bg-white rounded-2xl border border-[#E6E2DA] hover:border-[#8C9A84]/50 transition-all duration-300"
               >
-                <div className="w-12 h-12 rounded-full bg-[#DCCFC2]/30 flex items-center justify-center mb-4 group-hover:bg-[#8C9A84]/10 transition-colors">
-                  <BookOpen
-                    className="w-6 h-6 text-[#A89F91] group-hover:text-[#8C9A84]"
-                    strokeWidth={1.5}
-                  />
-                </div>
-                <h3 className="font-medium text-[#2D3A31] mb-1 line-clamp-2">
-                  {t.titleName}
-                </h3>
-                {t.authors.length > 0 && (
-                  <p className="text-sm text-[#A89F91]">
-                    {t.authors
-                      .map((a) => `${a.name} ${a.surname}`)
-                      .join(", ")}
-                  </p>
-                )}
-                <div className="mt-4 flex items-center gap-2 text-xs text-[#A89F91]">
-                  <span className="px-2 py-1 rounded-full bg-[#F9F8F4] border border-[#E6E2DA]">
-                    {t.type}
-                  </span>
-                  <span>{t.availableCopies} available</span>
+                <TitleCoverArtwork
+                  title={t.titleName}
+                  type={t.type.toLowerCase()}
+                  genre={t.genre}
+                  coverImage={t.coverImage}
+                  className="h-52 w-full overflow-hidden"
+                  fallbackContentClassName="text-6xl opacity-35"
+                />
+                <div className="p-6">
+                  <h3 className="font-medium text-[#2D3A31] mb-1 line-clamp-2">
+                    {t.titleName}
+                  </h3>
+                  {t.authors.length > 0 && (
+                    <p className="text-sm text-[#A89F91]">
+                      {t.authors
+                        .map((a) => `${a.name} ${a.surname}`)
+                        .join(", ")}
+                    </p>
+                  )}
+                  <div className="mt-4 flex items-center gap-2 text-xs text-[#A89F91]">
+                    <span className="px-2 py-1 rounded-full bg-[#F9F8F4] border border-[#E6E2DA]">
+                      {t.type}
+                    </span>
+                    <span>{t.availableCopies} available</span>
+                  </div>
                 </div>
               </Link>
             ))}

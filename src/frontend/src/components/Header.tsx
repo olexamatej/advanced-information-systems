@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookMarked, Menu, X, User, Briefcase, Shield, LogOut } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
 
 const navLinks = [
@@ -35,6 +35,28 @@ export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("customer");
 
+  const availableViewModes = useMemo<ViewMode[]>(() => {
+    if (user?.roles.includes("Admin")) {
+      return ["customer", "employee", "admin"];
+    }
+
+    if (user?.roles.includes("Employee")) {
+      return ["customer", "employee"];
+    }
+
+    return ["customer"];
+  }, [user]);
+
+  const canUseAdminView = availableViewModes.includes("admin");
+  const canUseEmployeeView = availableViewModes.includes("employee");
+  const canSwitchViewModes = availableViewModes.length > 1;
+
+  useEffect(() => {
+    if (!availableViewModes.includes(viewMode)) {
+      setViewMode("customer");
+    }
+  }, [availableViewModes, viewMode]);
+
   const isActive = (href: string) => {
     if (href === "/") return pathname === href;
     return pathname.startsWith(href);
@@ -64,9 +86,9 @@ export default function Header() {
 
   const cycleViewMode = () => {
     setViewMode((current) => {
-      if (current === "customer") return "employee";
-      if (current === "employee") return "admin";
-      return "customer";
+      const currentIndex = availableViewModes.indexOf(current);
+      const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % availableViewModes.length;
+      return availableViewModes[nextIndex];
     });
   };
 
@@ -121,14 +143,21 @@ export default function Header() {
             {/* View Switcher Button */}
             <button
               onClick={cycleViewMode}
+              disabled={!canSwitchViewModes}
               className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
                 viewMode === "admin"
-                  ? "bg-[#C27B66]/20 text-[#C27B66] hover:bg-[#C27B66]/30"
+                  ? canSwitchViewModes
+                    ? "bg-[#C27B66]/20 text-[#C27B66] hover:bg-[#C27B66]/30"
+                    : "bg-[#C27B66]/20 text-[#C27B66]"
                   : viewMode === "employee"
-                  ? "bg-[#8C9A84]/20 text-[#2D3A31] hover:bg-[#8C9A84]/40"
-                  : "bg-[#DCCFC2]/50 text-[#2D3A31] hover:bg-[#DCCFC2]"
-              }`}
-              title="Click to switch view mode"
+                  ? canSwitchViewModes
+                    ? "bg-[#8C9A84]/20 text-[#2D3A31] hover:bg-[#8C9A84]/40"
+                    : "bg-[#8C9A84]/20 text-[#2D3A31]"
+                  : canSwitchViewModes
+                  ? "bg-[#DCCFC2]/50 text-[#2D3A31] hover:bg-[#DCCFC2]"
+                  : "bg-[#DCCFC2]/50 text-[#2D3A31]"
+              } ${canSwitchViewModes ? "" : "cursor-default"}`}
+              title={canSwitchViewModes ? "Click to switch view mode" : "Your role cannot switch view mode"}
             >
               {getViewIcon()}
               <span>{getViewLabel()}</span>
@@ -208,34 +237,38 @@ export default function Header() {
                 <User className="w-4 h-4" />
                 <span>Customer</span>
               </button>
-              <button
-                onClick={() => {
-                  setViewMode("employee");
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "employee"
-                    ? "bg-[#8C9A84] text-white"
-                    : "bg-[#8C9A84]/20 text-[#2D3A31]"
-                }`}
-              >
-                <Briefcase className="w-4 h-4" />
-                <span>Employee</span>
-              </button>
-              <button
-                onClick={() => {
-                  setViewMode("admin");
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "admin"
-                    ? "bg-[#C27B66] text-white"
-                    : "bg-[#C27B66]/20 text-[#2D3A31]"
-                }`}
-              >
-                <Shield className="w-4 h-4" />
-                <span>Admin</span>
-              </button>
+              {canUseEmployeeView && (
+                <button
+                  onClick={() => {
+                    setViewMode("employee");
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
+                    viewMode === "employee"
+                      ? "bg-[#8C9A84] text-white"
+                      : "bg-[#8C9A84]/20 text-[#2D3A31]"
+                  }`}
+                >
+                  <Briefcase className="w-4 h-4" />
+                  <span>Employee</span>
+                </button>
+              )}
+              {canUseAdminView && (
+                <button
+                  onClick={() => {
+                    setViewMode("admin");
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
+                    viewMode === "admin"
+                      ? "bg-[#C27B66] text-white"
+                      : "bg-[#C27B66]/20 text-[#2D3A31]"
+                  }`}
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>Admin</span>
+                </button>
+              )}
               {user ? (
                 <div className="flex flex-col gap-2 mt-2">
                   <span className="text-center text-sm text-[#2D3A31] py-2">

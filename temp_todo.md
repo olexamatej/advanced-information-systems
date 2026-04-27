@@ -12,9 +12,9 @@ Admin:
 - [ ] Dashboard
 
 Employee:
-- [ ] Štatistiky
-- [ ] Manažment pokút
-- [ ] Uživatelia
+- [x] Štatistiky
+- [x] Manažment pokút
+- [x] Uživatelia
 - [x] Spravovanie kníh
 - [x] spravovanie vypožičiek
 - [x] autori
@@ -27,3 +27,5 @@ Customer:
 
 - Ako ma riešiť reset hesla ?
 - Ako to je s returnstate pri borrow ? je to enum takže môžem vybrať len jednu možnosť... možno len zmeniť na úrovne poškodenia...
+- Prepínanie účtov prerobiť ?
+- 

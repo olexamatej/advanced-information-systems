@@ -48,6 +48,17 @@ export default function StatusBadge({
   className = "",
 }: StatusBadgeProps) {
   if (type === "borrow") {
+    if (state === "Returned") {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#8C9A84]/10 text-[#5A6B52] ${className}`}
+        >
+          <CheckCircle className="w-3 h-3" strokeWidth={1.5} />
+          Returned
+        </span>
+      );
+    }
+
     const isOverdue =
       state === "Overdue" ||
       (daysRemaining !== undefined && daysRemaining < 0);

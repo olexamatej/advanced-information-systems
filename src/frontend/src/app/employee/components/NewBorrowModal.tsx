@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import jsQR from "jsqr";
-import { User, Book, Copy, Calendar, ChevronDown, ScanLine } from "lucide-react";
+import { User, Book, Copy, Calendar, ChevronDown, ScanLine, AlertTriangle } from "lucide-react";
 import { Modal, ModalForm } from "@/components/ui/Modal";
 
 interface UserOption {
@@ -11,6 +11,7 @@ interface UserOption {
   name: string;
   surname: string;
   email: string;
+  unpaidFines: number;
 }
 
 interface CopyOption {
@@ -219,6 +220,11 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit, users, copies }: New
       )
       .slice(0, 8);
   }, [copiesForSelectedTitle, copyQuery]);
+
+  const selectedUser = useMemo(
+    () => users.find((user) => user.id === selectedUserId) ?? null,
+    [users, selectedUserId],
+  );
 
   const findMatchingCopy = (query: string) => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -444,6 +450,17 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit, users, copies }: New
           }}
           emptyMessage="No users match this email."
         />
+
+        {selectedUser && selectedUser.unpaidFines > 0 && (
+          <div className="rounded-2xl border border-[#C27B66]/30 bg-[#C27B66]/10 px-4 py-3 text-sm text-[#8F4C39]">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" strokeWidth={1.5} />
+              <p>
+                This customer has {selectedUser.unpaidFines} unpaid fine{selectedUser.unpaidFines === 1 ? "" : "s"}.
+              </p>
+            </div>
+          </div>
+        )}
 
         <AutocompleteField
           label="Book Title"

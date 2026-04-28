@@ -184,8 +184,9 @@ function ReservationPanel({
 
   if (!reservation) {
     return (
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-        <div>
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+          <div>
           <div className="flex items-center gap-2 mb-2">
             {isAvailable ? (
               <>
@@ -193,35 +194,36 @@ function ReservationPanel({
                   className="w-5 h-5 text-[#8C9A84]"
                   strokeWidth={1.5}
                 />
-                <span className="text-[#8C9A84] font-medium">Available Now</span>
+                <span className="text-[#8C9A84] font-medium">Available For Reservation</span>
               </>
             ) : (
               <>
                 <Clock className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
                 <span className="text-[#C27B66] font-medium">
-                  All Copies Borrowed
+                  No Copies Available Right Now
                 </span>
               </>
             )}
           </div>
           <p className="text-white/50 text-sm">
             {isAvailable
-              ? `${availableCopies} of ${totalCopies} copies available`
-              : `Join the queue to be notified when a copy becomes available`}
+              ? `${availableCopies} of ${totalCopies} copies are currently free for reservation`
+              : `Reservations open only while at least one copy is free and not already reserved`}
           </p>
           {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
-        </div>
+          </div>
 
-        <ActionButton
-          onClick={handleReserve}
-          disabled={isReserving}
-          loading={isReserving}
-          variant={isAvailable ? "secondary" : "danger"}
-          size="lg"
-          className="min-w-[200px]"
-        >
-          {isAvailable ? "Reserve Now" : "Join Queue"}
-        </ActionButton>
+          <ActionButton
+            onClick={handleReserve}
+            disabled={isReserving || !isAvailable}
+            loading={isReserving}
+            variant={isAvailable ? "secondary" : "outline"}
+            size="lg"
+            className="min-w-[200px]"
+          >
+            Place Reservation
+          </ActionButton>
+        </div>
       </div>
     );
   }
@@ -238,18 +240,18 @@ function ReservationPanel({
         <div>
           <span className="text-[#8C9A84] font-medium flex items-center gap-2">
             <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
-            Reserved
+            Reservation Active
           </span>
           <p className="text-white/50 text-sm mt-1">
             {reservation.queuePosition > 1 ? (
               <>
-                Queue position{" "}
+                Reservation order{" "}
                 <strong className="text-white/70">
                   #{reservation.queuePosition}
                 </strong>
               </>
             ) : (
-              <span>Your copy is being held</span>
+              <span>Your reservation is active</span>
             )}
           </p>
           {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
@@ -370,8 +372,7 @@ function AvailabilitySection({
       {!isAvailable && (
         <p className="mt-4 text-sm text-[#A89F91] flex items-center gap-2">
           <Clock className="w-4 h-4" strokeWidth={1.5} />
-          All copies are currently borrowed. Join the queue to be notified when
-          one becomes available.
+          No copy is currently free for a new reservation.
         </p>
       )}
     </section>

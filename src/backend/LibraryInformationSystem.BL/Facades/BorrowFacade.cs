@@ -13,7 +13,6 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 {
     public async Task<IEnumerable<BorrowListModel>> GetAllAsync(Guid? userId = null, BorrowState? state = null)
     {
-        
         var query = unitOfWork.GetRepository<BorrowEntity>().Get().AsQueryable();
 
         if (userId.HasValue)
@@ -27,7 +26,6 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 
     public async Task<IEnumerable<BorrowListModel>> GetOverdueAsync()
     {
-        
         var entities = await unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => b.BorrowState == BorrowState.Active && b.DueDate < DateTime.UtcNow)
             .ToListAsync();
@@ -48,9 +46,53 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 
     public async Task<BorrowDetailModel> CreateAsync(BorrowCreateModel model, Guid issuedByEmployeeId)
     {
-        
-        if (model.DueDate <= DateTime.UtcNow)
+        var utcNow = DateTime.UtcNow;
+
+        if (model.DueDate <= utcNow)
             throw new DomainException("DueDate must be in the future.");
+
+        var copy = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get(true)
+            .FirstOrDefaultAsync(c => c.Id == model.PhysicalCopyId)
+            ?? throw new KeyNotFoundException($"PhysicalCopy {model.PhysicalCopyId} not found.");
+
+        var userExists = await unitOfWork.GetUserManager().FindByIdAsync(model.UserId.ToString()) is not null;
+        if (!userExists)
+            throw new KeyNotFoundException($"User {model.UserId} not found.");
+
+        if (await ReservationRules.ExpireReservationsAsync(unitOfWork, utcNow, copy.TitleId))
+        {
+            await unitOfWork.CommitAsync();
+        }
+
+        var activeReservationCount = await ReservationRules.CountActiveReservationsAsync(unitOfWork, copy.TitleId, utcNow);
+        var reservableCopyCount = await ReservationRules.CountReservableCopiesAsync(unitOfWork, copy.TitleId);
+        var userReservation = await ReservationRules.GetActiveReservationForUserAndTitleAsync(
+            unitOfWork,
+            model.UserId,
+            copy.TitleId,
+            utcNow);
+
+        if (copy.State == PhysicalCopyState.Reserved && activeReservationCount == 0)
+        {
+            copy.State = PhysicalCopyState.Available;
+        }
+
+        if (copy.State != PhysicalCopyState.Available && copy.State != PhysicalCopyState.Reserved)
+            throw new DomainException($"PhysicalCopy {model.PhysicalCopyId} is not available for borrowing (current state: {copy.State}).");
+
+        if (copy.State == PhysicalCopyState.Reserved && userReservation is null)
+            throw new DomainException("This copy is reserved and cannot be borrowed without an active reservation.");
+
+        if (copy.State == PhysicalCopyState.Available &&
+            userReservation is null &&
+            reservableCopyCount > 0 &&
+            activeReservationCount >= reservableCopyCount)
+            throw new DomainException("All non-borrowed copies are currently reserved.");
+
+        if (userReservation is not null)
+        {
+            userReservation.State = ReservationState.Fulfilled;
+        }
 
         var entity = new BorrowEntity
         {
@@ -58,28 +100,24 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
             UserId = model.UserId,
             PhysicalCopyId = model.PhysicalCopyId,
             DueDate = model.DueDate,
-            BorrowTimeStamp = DateTime.UtcNow,
+            BorrowTimeStamp = utcNow,
             BorrowState = BorrowState.Active,
             ReturnState = ReturnState.NotReturned,
             IssuedByEmployeeId = issuedByEmployeeId,
         };
 
-        // Mark copy as borrowed
-        var copy = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
-            .FirstOrDefaultAsync(c => c.Id == model.PhysicalCopyId)
-            ?? throw new KeyNotFoundException($"PhysicalCopy {model.PhysicalCopyId} not found.");
-
-        if (copy.State != PhysicalCopyState.Available)
-            throw new DomainException($"PhysicalCopy {model.PhysicalCopyId} is not available for borrowing (current state: {copy.State}).");
-
-        var userExists = await unitOfWork.GetUserManager().FindByIdAsync(model.UserId.ToString()) is not null;
-        if (!userExists)
-            throw new KeyNotFoundException($"User {model.UserId} not found.");
-
         copy.State = PhysicalCopyState.Borrowed;
         await unitOfWork.GetRepository<PhysicalCopyEntity>().UpdateAsync(copy);
 
         var created = await unitOfWork.GetRepository<BorrowEntity>().InsertAsync(entity);
+        if (userReservation is not null)
+        {
+            await ReservationRules.ReconcileReservedCopiesAsync(
+                unitOfWork,
+                copy.TitleId,
+                excludedReservationIds: new HashSet<Guid> { userReservation.Id });
+        }
+
         await unitOfWork.CommitAsync();
         return mapper.Map<BorrowDetailModel>(created);
     }
@@ -108,6 +146,7 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
             _ => PhysicalCopyState.Available,
         };
 
+        await ReservationRules.ReconcileReservedCopiesAsync(unitOfWork, entity.PhysicalCopy.TitleId);
         var updated = await unitOfWork.GetRepository<BorrowEntity>().UpdateAsync(entity,q=>q.Include(b => b.PhysicalCopy));
         await unitOfWork.CommitAsync();
         return mapper.Map<BorrowDetailModel>(updated);

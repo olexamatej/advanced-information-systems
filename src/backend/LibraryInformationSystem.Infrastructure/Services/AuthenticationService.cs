@@ -19,7 +19,12 @@ public class AuthenticationService(SignInManager<UserEntity> signInManager, IUni
         var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (!result.Succeeded) return null;
 
-        await signInManager.SignInAsync(user, rememberMe);
+        await signInManager.SignInAsync(user, new Microsoft.AspNetCore.Authentication.AuthenticationProperties
+        {
+            IsPersistent = rememberMe,
+            AllowRefresh = true,
+            ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.AddDays(30) : null,
+        });
 
         return user;
     }

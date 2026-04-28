@@ -1,6 +1,10 @@
 using System.Net;
-using LibraryInformationSystem.DAL.Seeds;
 using System.Net.Http.Json;
+using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.DAL;
+using LibraryInformationSystem.DAL.Seeds;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
@@ -146,11 +150,12 @@ public class ReservationTests(LibraryApiFactory factory)
     {
         var customerClient = await factory.LoginAsCustomerAsync();
         var employeeClient = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
 
         var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
         {
             UserId = TestingSeeds.UserCustomerId,
-            TitleId = TestingSeeds.BookFellowshipId,
+            TitleId = titleId,
         });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
         var id = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
@@ -326,22 +331,24 @@ public class ReservationTests(LibraryApiFactory factory)
     public async Task Create_WithAvailableCopy_DecreasesAvailableCopies()
     {
         var customerClient = await factory.LoginAsCustomerAsync();
+        var employeeClient = await factory.LoginAsEmployeeAsync();
         var anonymousClient = factory.CreateAnonymousClient();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
 
         var before = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
-            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+            $"/api/catalog/titles/{titleId}/availability");
         Assert.NotNull(before);
         Assert.Equal(1, before!.AvailableCopies);
 
         var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
         {
             UserId = TestingSeeds.UserCustomerId,
-            TitleId = TestingSeeds.BookFellowshipId,
+            TitleId = titleId,
         });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
 
         var after = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
-            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+            $"/api/catalog/titles/{titleId}/availability");
         Assert.NotNull(after);
         Assert.Equal(0, after!.AvailableCopies);
     }
@@ -350,19 +357,21 @@ public class ReservationTests(LibraryApiFactory factory)
     public async Task Cancel_ReservedCopy_RestoresAvailableCopies()
     {
         var customerClient = await factory.LoginAsCustomerAsync();
+        var employeeClient = await factory.LoginAsEmployeeAsync();
         var anonymousClient = factory.CreateAnonymousClient();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
 
         var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
         {
             UserId = TestingSeeds.UserCustomerId,
-            TitleId = TestingSeeds.BookFellowshipId,
+            TitleId = titleId,
         });
         createRes.EnsureSuccessStatusCode();
         var reservationId = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
             .RootElement.GetProperty("id").GetGuid();
 
         var reserved = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
-            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+            $"/api/catalog/titles/{titleId}/availability");
         Assert.NotNull(reserved);
         Assert.Equal(0, reserved!.AvailableCopies);
 
@@ -370,9 +379,104 @@ public class ReservationTests(LibraryApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, cancelRes.StatusCode);
 
         var afterCancel = await anonymousClient.GetFromJsonAsync<TitleAvailabilityDto>(
-            $"/api/catalog/titles/{TestingSeeds.BookFellowshipId}/availability");
+            $"/api/catalog/titles/{titleId}/availability");
         Assert.NotNull(afterCancel);
         Assert.Equal(1, afterCancel!.AvailableCopies);
+    }
+
+    [Fact]
+    public async Task Create_WhenAllCopiesAreBorrowed_ReturnsNonSuccess()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+        var employeeClient = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 0);
+        var copyId = await CreateCopyAsync(employeeClient, titleId, PhysicalCopyState.Available);
+
+        var borrowRes = await employeeClient.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            PhysicalCopyId = copyId,
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+        borrowRes.EnsureSuccessStatusCode();
+
+        var reservationRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+
+        Assert.False(reservationRes.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, reservationRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WhenAllNonBorrowedCopiesAreReserved_ReturnsNonSuccess()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+        var employeeClient = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
+
+        var firstReservationRes = await employeeClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserEmployeeId,
+            TitleId = titleId,
+        });
+        firstReservationRes.EnsureSuccessStatusCode();
+
+        var secondReservationRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+
+        Assert.False(secondReservationRes.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, secondReservationRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_SetsExpiryDateToOneWeek()
+    {
+        var customerClient = await factory.LoginAsCustomerAsync();
+        var employeeClient = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
+
+        var createRes = await customerClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+        createRes.EnsureSuccessStatusCode();
+
+        var body = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync()).RootElement;
+        var reservedAt = body.GetProperty("reservationTimeStamp").GetDateTime();
+        var expiryDate = body.GetProperty("expiryDate").GetDateTime();
+
+        Assert.Equal(TimeSpan.FromDays(7), expiryDate - reservedAt);
+    }
+
+    [Fact]
+    public async Task GetById_ExpiredReservation_IsMarkedExpired()
+    {
+        var employeeClient = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(employeeClient, copyCount: 1);
+
+        var createRes = await employeeClient.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+        createRes.EnsureSuccessStatusCode();
+        var reservationId = System.Text.Json.JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        await ForceReservationTimestampAsync(reservationId, DateTime.UtcNow.AddDays(-8));
+
+        var getRes = await employeeClient.GetAsync($"/api/reservations/{reservationId}");
+        getRes.EnsureSuccessStatusCode();
+        var body = await getRes.Content.ReadAsStringAsync();
+
+        Assert.Contains("Expired", body);
     }
 
     private sealed class TitleAvailabilityDto
@@ -380,5 +484,52 @@ public class ReservationTests(LibraryApiFactory factory)
         public Guid TitleId { get; set; }
         public int TotalCopies { get; set; }
         public int AvailableCopies { get; set; }
+    }
+
+    private async Task<Guid> CreateBookWithCopiesAsync(HttpClient employeeClient, int copyCount)
+    {
+        var isbnSuffix = Guid.NewGuid().ToString("N")[..13];
+        var createTitleRes = await employeeClient.PostAsJsonAsync("/api/inventory/titles/books", new
+        {
+            TitleName = $"Reservation Test {Guid.NewGuid():N}",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 100,
+            Isbn = isbnSuffix,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+        createTitleRes.EnsureSuccessStatusCode();
+        var titleId = System.Text.Json.JsonDocument.Parse(await createTitleRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        for (var index = 0; index < copyCount; index++)
+        {
+            await CreateCopyAsync(employeeClient, titleId, PhysicalCopyState.Available);
+        }
+
+        return titleId;
+    }
+
+    private static async Task<Guid> CreateCopyAsync(HttpClient employeeClient, Guid titleId, PhysicalCopyState state)
+    {
+        var createCopyRes = await employeeClient.PostAsJsonAsync("/api/inventory/copies", new
+        {
+            TitleId = titleId,
+            PurchaseDate = DateTime.UtcNow.AddDays(-1),
+            State = state,
+        });
+        createCopyRes.EnsureSuccessStatusCode();
+
+        return System.Text.Json.JsonDocument.Parse(await createCopyRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task ForceReservationTimestampAsync(Guid reservationId, DateTime timestamp)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+        var entity = await db.Reservations.FirstAsync(reservation => reservation.Id == reservationId);
+        entity.ReservationTimeStamp = timestamp;
+        await db.SaveChangesAsync();
     }
 }

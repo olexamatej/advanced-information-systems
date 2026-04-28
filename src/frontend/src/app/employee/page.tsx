@@ -28,6 +28,15 @@ interface UserDto {
   name: string;
   surname: string;
   email: string;
+  unpaidFines: number;
+}
+
+interface FineDto {
+  id: string;
+  borrowId: string;
+  userId: string;
+  amount: number;
+  paid: boolean;
 }
 
 interface CopyDto {
@@ -56,13 +65,26 @@ export default function EmployeePage() {
     setLoading(true);
     setError(null);
     try {
-      const [borrowsRes, usersRes, copiesRes] = await Promise.all([
+      const [borrowsRes, usersRes, copiesRes, finesRes] = await Promise.all([
         apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<UserDto[]>("/api/users"),
+        apiGet<Omit<UserDto, "unpaidFines">[]>("/api/users"),
         apiGet<CopyDto[]>("/api/inventory/copies"),
+        apiGet<FineDto[]>("/api/fines"),
       ]);
+
+      const unpaidFinesByUserId = new Map<string, number>();
+      for (const fine of finesRes) {
+        if (fine.paid) continue;
+        unpaidFinesByUserId.set(fine.userId, (unpaidFinesByUserId.get(fine.userId) ?? 0) + 1);
+      }
+
       setBorrows(borrowsRes);
-      setUsers(usersRes);
+      setUsers(
+        usersRes.map((user) => ({
+          ...user,
+          unpaidFines: unpaidFinesByUserId.get(user.id) ?? 0,
+        })),
+      );
       setCopies(copiesRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data");

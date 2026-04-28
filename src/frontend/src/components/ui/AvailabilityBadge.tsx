@@ -22,7 +22,7 @@ export default function AvailabilityBadge({
     ? availableCount !== undefined
       ? `${availableCount} Available`
       : "Available"
-    : "Borrowed";
+    : "Unavailable";
 
   if (variant === "glass") {
     return (

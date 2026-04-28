@@ -39,6 +39,46 @@ public class AuthTests(LibraryApiFactory factory)
     }
 
     [Fact]
+    public async Task Login_WithRememberMe_SetsPersistentCookie()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = "alice@library.test",
+            Password = TestingSeeds.DefaultPassword,
+            RememberMe = true,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.True(res.Headers.TryGetValues("Set-Cookie", out var cookieValues));
+        Assert.Contains(cookieValues, cookie =>
+            cookie.Contains(".AspNetCore.Identity.Application=") &&
+            (cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase) ||
+             cookie.Contains("max-age=", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task Login_WithoutRememberMe_DoesNotSetPersistentCookie()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = "alice@library.test",
+            Password = TestingSeeds.DefaultPassword,
+            RememberMe = false,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.True(res.Headers.TryGetValues("Set-Cookie", out var cookieValues));
+        Assert.Contains(cookieValues, cookie =>
+            cookie.Contains(".AspNetCore.Identity.Application=") &&
+            !cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase) &&
+            !cookie.Contains("max-age=", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task Register_NewUser_ReturnsOkWithUser()
     {
         var client = factory.CreateAnonymousClient();

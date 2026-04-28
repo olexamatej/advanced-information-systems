@@ -13,6 +13,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 {
     public async Task<IEnumerable<TitleListModel>> GetAllAsync(Genre? genre = null, string? search = null)
     {
+        var utcNow = DateTime.UtcNow;
         var query = unitOfWork.GetRepository<TitleEntity>().Get()
             .Include(t => t.Authors)
             .Include(t => t.CoverImage)
@@ -26,10 +27,17 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             query = query.Where(t => t.TitleName.Contains(search));
 
         var entities = await query.ToListAsync();
+        var activeReservationCounts = await ReservationRules.GetActiveReservationCountsByTitleAsync(
+            unitOfWork,
+            entities.Select(entity => entity.Id),
+            utcNow);
+
         var models = entities.Select(e =>
         {
             var model = mapper.Map<TitleListModel>(e);
-            model.AvailableCopies = CountAvailableCopies(e);
+            model.AvailableCopies = ReservationRules.CountAvailableCopies(
+                e,
+                activeReservationCounts.GetValueOrDefault(e.Id));
             return model;
         });
         return models;
@@ -37,25 +45,30 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
     public async Task<TitleDetailModel?> GetByIdAsync(Guid id)
     {
+        var utcNow = DateTime.UtcNow;
         var entity = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == id);
 
         if (entity is null) return null;
-        return MapTitleDetail(entity);
+        var activeReservationCount = await ReservationRules.CountActiveReservationsAsync(unitOfWork, entity.Id, utcNow);
+        return MapTitleDetail(entity, activeReservationCount);
     }
 
     public async Task<TitleAvailabilityModel?> GetAvailabilityAsync(Guid id)
     {
+        var utcNow = DateTime.UtcNow;
         var entity = await unitOfWork.GetRepository<TitleEntity>().Get()
             .Include(t => t.PhysicalCopies)
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (entity is null) return null;
 
+        var activeReservationCount = await ReservationRules.CountActiveReservationsAsync(unitOfWork, id, utcNow);
+
         return new TitleAvailabilityModel
         {
             TitleId = entity.Id,
             TotalCopies = entity.PhysicalCopies.Count,
-            AvailableCopies = CountAvailableCopies(entity),
+            AvailableCopies = ReservationRules.CountAvailableCopies(entity, activeReservationCount),
         };
     }
 
@@ -87,7 +100,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
         var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)
             ?? throw new KeyNotFoundException($"Title {entity.Id} not found.");
-        return MapTitleDetail(created);
+        return MapTitleDetail(created, activeReservationCount: 0);
     }
 
     public async Task<TitleDetailModel> CreateMagazineAsync(MagazineCreateModel model)
@@ -118,7 +131,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
         var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)
             ?? throw new KeyNotFoundException($"Title {entity.Id} not found.");
-        return MapTitleDetail(created);
+        return MapTitleDetail(created, activeReservationCount: 0);
     }
 
     public async Task<TitleDetailModel> UpdateAsync(TitleUpdateModel model)
@@ -160,7 +173,8 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 
         var updated = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == model.Id)
             ?? throw new KeyNotFoundException($"Title {model.Id} not found.");
-        return MapTitleDetail(updated);
+        var activeReservationCount = await ReservationRules.CountActiveReservationsAsync(unitOfWork, model.Id, DateTime.UtcNow);
+        return MapTitleDetail(updated, activeReservationCount);
     }
 
     public async Task DeleteAsync(Guid id)
@@ -168,9 +182,6 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         await unitOfWork.GetRepository<TitleEntity>().DeleteAsync(id);
         await unitOfWork.CommitAsync();
     }
-
-    private static int CountAvailableCopies(TitleEntity title)
-        => title.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available);
 
     private static string? NormalizeDescription(string? description)
         => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
@@ -181,10 +192,10 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             .Include(t => t.CoverImage)
             .Include(t => t.PhysicalCopies);
 
-    private TitleDetailModel MapTitleDetail(TitleEntity entity)
+    private TitleDetailModel MapTitleDetail(TitleEntity entity, int activeReservationCount)
     {
         var model = mapper.Map<TitleDetailModel>(entity);
-        model.AvailableCopies = CountAvailableCopies(entity);
+        model.AvailableCopies = ReservationRules.CountAvailableCopies(entity, activeReservationCount);
         return model;
     }
 

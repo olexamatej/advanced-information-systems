@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   BookOpen,
   Bookmark,
+  Calendar,
+  Clock3,
   DollarSign,
   Library,
   AlertCircle,
@@ -43,11 +45,7 @@ interface BorrowWithDetailsDto {
   dueDate: string;
   physicalCopyId: string;
   userId: string;
-  titleId: string;
-  titleName: string;
-  userName: string;
-  isOverdue: boolean;
-  daysRemaining: number;
+  titleName?: string;
 }
 
 interface ReservationDto {
@@ -69,6 +67,28 @@ interface FineDto {
   description: string | null;
   userId: string;
   borrowId: string;
+}
+
+function getBorrowTimingInfo(borrow: BorrowWithDetailsDto) {
+  const dueDate = new Date(borrow.dueDate);
+  const now = new Date();
+  const diffMs = dueDate.getTime() - now.getTime();
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const isOverdue = diffMs < 0;
+
+  if (isOverdue) {
+    const overdueDays = Math.max(1, Math.ceil(Math.abs(diffMs) / msPerDay));
+    return {
+      isOverdue: true,
+      label: `${overdueDays} overdue day${overdueDays === 1 ? "" : "s"}`,
+    };
+  }
+
+  const remainingDays = Math.max(0, Math.ceil(diffMs / msPerDay));
+  return {
+    isOverdue: false,
+    label: `${remainingDays} day${remainingDays === 1 ? "" : "s"} remaining`,
+  };
 }
 
 function HeroStats({
@@ -108,7 +128,7 @@ function HeroStats({
               {borrowed}
             </p>
             <p className="text-xs text-white/50 tracking-wider uppercase">
-              Borrowed
+              Checked Out
             </p>
           </div>
         </div>
@@ -331,6 +351,12 @@ export default function AccountPage() {
   }
 
   const user = summary.user;
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -391,7 +417,7 @@ export default function AccountPage() {
                     className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
                   >
                     <Library className="w-4 h-4" strokeWidth={1.5} />
-                    Browse Collection
+                    Browse Collection & Reserve
                   </Link>
                 }
               />
@@ -426,7 +452,7 @@ export default function AccountPage() {
 
           {/* Borrows */}
           <section>
-            <SectionHeader title="Active Borrows" icon={BookOpen} />
+            <SectionHeader title="Checked Out To Me" icon={BookOpen} />
             {errorBorrows && (
               <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
                 <AlertCircle className="w-4 h-4" />
@@ -448,44 +474,88 @@ export default function AccountPage() {
                   </div>
                   <div>
                     <p className="font-medium text-[#2D3A31]">
-                      No Active Borrows
+                      No Checked Out Items
                     </p>
                     <p className="text-sm text-[#A89F91]">
-                      You haven&apos;t borrowed any items yet. Visit the catalog
-                      to get started.
+                      Your currently borrowed titles will appear here with due dates and return timing.
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
-                {borrows.map((b) => (
-                  <div
-                    key={b.id}
-                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="font-medium text-[#2D3A31]">
-                        {b.titleName}
-                      </p>
-                      <p className="text-sm text-[#A89F91]">
-                        Due {new Date(b.dueDate).toLocaleDateString()}
-                        {b.daysRemaining >= 0
-                          ? ` (${b.daysRemaining} days remaining)`
-                          : ` (${Math.abs(b.daysRemaining)} days overdue)`}
-                      </p>
-                    </div>
-                    <span
-                      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium capitalize ${
-                        b.isOverdue
-                          ? "bg-[#C27B66]/10 text-[#C27B66]"
-                          : "bg-[#8C9A84]/10 text-[#8C9A84]"
+              <div className="space-y-5">
+                {borrows.map((b) => {
+                  const timing = getBorrowTimingInfo(b);
+
+                  return (
+                    <div
+                      key={b.id}
+                      className={`rounded-3xl border p-6 ${
+                        timing.isOverdue
+                          ? "bg-[#FFF7F5] border-[#C27B66]/30"
+                          : "bg-white border-[#E6E2DA]"
                       }`}
                     >
-                      {b.borrowState.toLowerCase()}
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="font-[family-name:var(--font-heading)] text-xl text-[#2D3A31]">
+                            {b.titleName || "Unknown Title"}
+                          </p>
+                          <span
+                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium capitalize ${
+                              timing.isOverdue
+                                ? "bg-[#C27B66]/10 text-[#C27B66]"
+                                : "bg-[#8C9A84]/10 text-[#8C9A84]"
+                            }`}
+                          >
+                            {timing.isOverdue ? "Overdue" : "On time"}
+                          </span>
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-[#2D3A31]/5 text-[#2D3A31] capitalize">
+                            {b.borrowState.toLowerCase()}
+                          </span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <Calendar className="w-4 h-4" strokeWidth={1.5} />
+                              Borrowed On
+                            </div>
+                            <p className="mt-2 text-sm font-medium text-[#2D3A31]">
+                              {formatDate(b.borrowTimeStamp)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                              Due Back
+                            </div>
+                            <p className="mt-2 text-sm font-medium text-[#2D3A31]">
+                              {formatDate(b.dueDate)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <Clock3 className="w-4 h-4" strokeWidth={1.5} />
+                              Return Window
+                            </div>
+                            <p
+                              className={`mt-2 text-sm font-medium ${
+                                timing.isOverdue ? "text-[#C27B66]" : "text-[#2D3A31]"
+                              }`}
+                            >
+                              {timing.label}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

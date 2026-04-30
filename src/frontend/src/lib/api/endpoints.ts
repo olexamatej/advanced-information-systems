@@ -132,6 +132,12 @@ export function apiUrl(endpoint: string): string {
     return endpoint;
   }
 
+  // In the browser we prefer same-origin API calls so Next.js rewrites can
+  // proxy requests to the backend and keep cookie/CORS behavior consistent.
+  if (typeof window !== "undefined" && endpoint.startsWith(API_PREFIX)) {
+    return endpoint;
+  }
+
   return `${API_BASE_URL.replace(/\/$/, "")}${endpoint}`;
 }
 
@@ -144,6 +150,7 @@ export const apiEndpoints = {
     logout: `${API_PREFIX}/auth/logout`,
     me: `${API_PREFIX}/auth/me`,
     forgotPassword: `${API_PREFIX}/auth/forgot-password`,
+    resetPassword: `${API_PREFIX}/auth/reset-password`,
   },
 
   roles: {

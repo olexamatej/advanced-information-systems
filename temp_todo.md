@@ -1,28 +1,5 @@
 # TODO
 
-- [x] Dorobiť endpointy
-- [x] Dorobiť uploadovanie obrázkov
-- [x] ID fyzických kópií - ponechane GUID, načítavanie cez QR
-- [ ] Audit BE
-- [ ] Fixnuť readme
-
-Admin:
-- [x] Urob user management
-- [ ] System 
-- [ ] Dashboard
-
-Employee:
-- [x] Štatistiky
-- [x] Manažment pokút
-- [x] Uživatelia
-- [x] Spravovanie kníh
-- [x] spravovanie vypožičiek
-- [x] autori
-
-Customer:
-- [ ] požičávanie
-- [ ] účet
-
 ## ???
 
 - Ako ma riešiť reset hesla ?
@@ -34,7 +11,7 @@ Customer:
 
 - Urobiť system a dashboard u admina
 - Urobiť reset hesla
-- Poriadne skontrolovať funkcie či sa správajú tak ako majú
+- Poriadne otestovať či sa funkcie správajú tak ako majú
 - Prehodnotiť usporiadanie FE
 - Audit BE
 - Readme a doc

@@ -19,15 +19,23 @@ export async function apiFetch<T = unknown>(
   const resolvedInput =
     typeof input === "string" || input instanceof URL ? apiUrl(String(input)) : input;
 
-  const res = await fetch(resolvedInput, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(init?.headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(resolvedInput, {
+      ...init,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new ApiError(
+      "Could not reach the API server. Make sure the frontend and backend are running.",
+      0,
+    );
+  }
 
   if (res.status === 204) {
     return undefined as T;

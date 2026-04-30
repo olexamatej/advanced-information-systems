@@ -1,6 +1,7 @@
 using LibraryInformationSystem.DAL;
 using LibraryInformationSystem.DAL.FileProviders;
 using LibraryInformationSystem.DAL.Seeds;
+using LibraryInformationSystem.Infrastructure.Services.Interfaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +45,13 @@ public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 services.Remove(storageDescriptor);
 
             services.AddSingleton<IObjectStorageProvider, InMemoryObjectStorageProvider>();
+
+            var emailDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(IEmailSender));
+            if (emailDescriptor is not null)
+                services.Remove(emailDescriptor);
+
+            services.AddSingleton<InMemoryEmailSender>();
+            services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<InMemoryEmailSender>());
         });
     }
 
@@ -66,6 +74,9 @@ public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public Task<HttpClient> LoginAsAdminAsync() => LoginAsAsync("carol@library.test");
     public Task<HttpClient> LoginAsEmployeeAsync() => LoginAsAsync("bob@library.test");
     public Task<HttpClient> LoginAsCustomerAsync() => LoginAsAsync("alice@library.test");
+
+    public InMemoryEmailSender GetEmailSender() =>
+        Services.GetRequiredService<InMemoryEmailSender>();
 
     async Task IAsyncLifetime.DisposeAsync()
     {

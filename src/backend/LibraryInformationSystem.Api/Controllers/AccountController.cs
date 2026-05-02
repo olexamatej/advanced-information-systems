@@ -1,5 +1,8 @@
 using System.Security.Claims;
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.Borrow;
+using LibraryInformationSystem.BL.Models.Fine;
+using LibraryInformationSystem.BL.Models.Reservation;
 using LibraryInformationSystem.Common.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,40 +29,46 @@ public class AccountController(
         var user = await userFacade.GetByIdAsync(userId);
         if (user is null) return NotFound();
 
-        var borrows = await borrowFacade.GetAllAsync(userId: userId, state: BorrowState.Active);
-        var reservations = await reservationFacade.GetAllAsync(userId: userId, state: ReservationState.Active);
-        var fines = await fineFacade.GetAllAsync(userId: userId, paid: false);
+        var borrows = await borrowFacade.GetAllAsync(new BorrowListQueryModel { UserId = userId, State = BorrowState.Active, PageSize = 1 });
+        var reservations = await reservationFacade.GetAllAsync(new ReservationListQueryModel { UserId = userId, State = ReservationState.Active, PageSize = 1 });
+        var unpaidFineAmount = await fineFacade.GetUnpaidAmountAsync(userId);
 
         return Ok(new
         {
             User = user,
-            ActiveBorrowCount = borrows.Count(),
-            ActiveReservationCount = reservations.Count(),
-            UnpaidFineAmount = fines.Sum(f => f.Amount),
+            ActiveBorrowCount = borrows.Total,
+            ActiveReservationCount = reservations.Total,
+            UnpaidFineAmount = unpaidFineAmount,
         });
     }
 
     [HttpGet("borrows")]
-    public async Task<IActionResult> Borrows([FromQuery] BorrowState? state)
-        => Ok(await borrowFacade.GetAllAsync(userId: CurrentUserId, state: state));
+    public async Task<IActionResult> Borrows([FromQuery] BorrowListQueryModel query)
+    {
+        query.UserId = CurrentUserId;
+        return Ok(await borrowFacade.GetAllAsync(query));
+    }
 
     [HttpGet("reservations")]
-    public async Task<IActionResult> Reservations([FromQuery] ReservationState? state)
-        => Ok(await reservationFacade.GetAllAsync(userId: CurrentUserId, state: state));
+    public async Task<IActionResult> Reservations([FromQuery] ReservationListQueryModel query)
+    {
+        query.UserId = CurrentUserId;
+        return Ok(await reservationFacade.GetAllAsync(query));
+    }
 
     [HttpGet("fines")]
-    public async Task<IActionResult> Fines([FromQuery] bool? paid)
-        => Ok(await fineFacade.GetAllAsync(userId: CurrentUserId, paid: paid));
+    public async Task<IActionResult> Fines([FromQuery] FineListQueryModel query)
+    {
+        query.UserId = CurrentUserId;
+        return Ok(await fineFacade.GetAllAsync(query));
+    }
 
     [HttpPost("fines/pay")]
-    public async Task<IActionResult> PayFines([FromBody] PayFinesRequest request)
+    public async Task<IActionResult> PayFines([FromBody] PayFinesRequest? request)
     {
         var userId = CurrentUserId;
-        var unpaid = await fineFacade.GetAllAsync(userId: userId, paid: false);
-
-        var targets = request.FineIds is { Count: > 0 }
-            ? unpaid.Where(f => request.FineIds.Contains(f.Id)).ToList()
-            : unpaid.ToList();
+        var requestedFineIds = request?.FineIds;
+        var targets = await fineFacade.GetUnpaidAsync(userId, requestedFineIds);
 
         var paidIds = new List<Guid>();
         var totalPaid = 0.0;

@@ -92,13 +92,12 @@ type PhysicalCopyState =
   | "Lost"
   | "Damaged";
 
-type BorrowState = "Active" | "Returned" | "Overdue" | "Lost";
+type BorrowState = "Active" | "Returned" | "Lost";
 
 type ReturnState =
   | "NotReturned"
   | "ReturnedOnTime"
-  | "ReturnedLate"
-  | "ReturnedDamaged";
+  | "ReturnedLate";
 
 type ReservationState = "Active" | "Fulfilled" | "Cancelled" | "Expired";
 
@@ -182,8 +181,10 @@ interface BorrowWithDetailsDto extends BorrowDto {
   titleId: Guid;
   titleName: string;
   evidenceIdentifier: Guid;
+  physicalCopyState: PhysicalCopyState;
   isOverdue: boolean;
-  daysRemaining: number;
+  daysOverdue: number;
+  returnedLate: boolean;
 }
 
 interface ReservationDto {
@@ -273,7 +274,7 @@ Borrows map to `BorrowEntity`.
 | `GET` | `/api/borrows` | Employee borrow list | `search`, `userId`, `titleId`, `physicalCopyId`, `state`, `page`, `pageSize` | `PageResult<BorrowWithDetailsDto>` |
 | `POST` | `/api/borrows` | New borrow | `{ userId, physicalCopyId, dueDate }` | `BorrowWithDetailsDto` |
 | `GET` | `/api/borrows/{borrowId}` | Refresh borrow row | none | `BorrowWithDetailsDto` |
-| `POST` | `/api/borrows/{borrowId}/return` | Process return | `{ returnState, physicalCopyState? }` | `BorrowWithDetailsDto` |
+| `POST` | `/api/borrows/{borrowId}/return` | Process return | `{ physicalCopyState?: "Available" \| "Damaged" \| "Lost" }` | `BorrowWithDetailsDto` |
 
 Backend rules:
 
@@ -281,7 +282,12 @@ Backend rules:
 - `ReceivedByEmployeeId` is set by the return endpoint.
 - New borrow should fail when user is banned, copy state is not `Available`, or
   user exceeds borrowing rules.
-- Return should update `BorrowState`, `ReturnState`, and physical copy state.
+- `BorrowState` is lifecycle state. Overdue status is returned as derived
+  fields (`isOverdue`, `daysOverdue`, `returnedLate`) instead of being used as
+  the lifecycle value.
+- Return should set `BorrowState = Returned`, derive `ReturnState` from the due
+  date (`ReturnedOnTime` or `ReturnedLate`), and update physical copy state
+  separately so late and damaged can both be represented.
 - If a fine is generated, create `FineEntity` with both `UserId` and
   `BorrowId`.
 

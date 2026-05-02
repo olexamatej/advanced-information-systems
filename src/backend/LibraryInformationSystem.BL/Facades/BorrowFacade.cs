@@ -1,5 +1,6 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Borrow;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.Common.Exceptions;
 using LibraryInformationSystem.DAL.Entities;
@@ -11,27 +12,60 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacade
 {
-    public async Task<IEnumerable<BorrowListModel>> GetAllAsync(Guid? userId = null, BorrowState? state = null)
+    public async Task<PageResult<BorrowListModel>> GetAllAsync(BorrowListQueryModel listQuery)
     {
-        
-        var query = unitOfWork.GetRepository<BorrowEntity>().Get().AsQueryable();
+        var query = unitOfWork.GetRepository<BorrowEntity>().Get()
+            .Include(b => b.User)
+            .Include(b => b.PhysicalCopy).ThenInclude(c => c!.Title)
+            .AsQueryable();
 
-        if (userId.HasValue)
-            query = query.Where(b => b.UserId == userId.Value);
-        if (state.HasValue)
-            query = query.Where(b => b.BorrowState == state.Value);
+        if (listQuery.UserId.HasValue)
+            query = query.Where(b => b.UserId == listQuery.UserId.Value);
+        if (listQuery.State.HasValue)
+        {
+            query = listQuery.State.Value == BorrowState.Overdue
+                ? query.Where(b => b.BorrowState == BorrowState.Active && b.DueDate < DateTime.UtcNow)
+                : query.Where(b => b.BorrowState == listQuery.State.Value);
+        }
+        if (listQuery.TitleId.HasValue)
+            query = query.Where(b => b.PhysicalCopy != null && b.PhysicalCopy.TitleId == listQuery.TitleId.Value);
+        if (listQuery.PhysicalCopyId.HasValue)
+            query = query.Where(b => b.PhysicalCopyId == listQuery.PhysicalCopyId.Value);
+        if (!string.IsNullOrWhiteSpace(listQuery.Search))
+        {
+            var search = listQuery.Search.Trim();
+            query = query.Where(b =>
+                (b.User != null && (b.User.Name.Contains(search) || b.User.Surname.Contains(search) || b.User.Email!.Contains(search))) ||
+                (b.PhysicalCopy != null && b.PhysicalCopy.Title != null && b.PhysicalCopy.Title.TitleName.Contains(search)) ||
+                (b.PhysicalCopy != null && b.PhysicalCopy.EvidenceIdentifier.ToString().Contains(search)));
+        }
 
-        var entities = await query.ToListAsync();
-        return entities.Select(mapper.Map<BorrowListModel>);
+        var total = await query.CountAsync();
+        var entities = await query
+            .OrderByDescending(b => b.BorrowTimeStamp)
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
+            .ToListAsync();
+        var items = entities.Select(ToListModel).ToList();
+        return PageResult<BorrowListModel>.Create(items, total, listQuery);
     }
 
-    public async Task<IEnumerable<BorrowListModel>> GetOverdueAsync()
+    public async Task<PageResult<BorrowListModel>> GetOverdueAsync(PageQueryModel listQuery)
     {
-        
-        var entities = await unitOfWork.GetRepository<BorrowEntity>().Get()
+        var query = unitOfWork.GetRepository<BorrowEntity>().Get()
+            .Include(b => b.User)
+            .Include(b => b.PhysicalCopy).ThenInclude(c => c!.Title)
             .Where(b => b.BorrowState == BorrowState.Active && b.DueDate < DateTime.UtcNow)
+            .AsQueryable();
+
+        var total = await query.CountAsync();
+        var entities = await query
+            .OrderBy(b => b.DueDate)
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
             .ToListAsync();
-        return entities.Select(mapper.Map<BorrowListModel>);
+        var items = entities.Select(ToListModel).ToList();
+        return PageResult<BorrowListModel>.Create(items, total, listQuery);
     }
 
     public async Task<BorrowDetailModel?> GetByIdAsync(Guid id)
@@ -43,7 +77,7 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
             .Include(b => b.ReceivedByEmployee)
             .Include(b => b.PhysicalCopy).ThenInclude(c => c!.Title)
             .FirstOrDefaultAsync(b => b.Id == id);
-        return entity is null ? null : mapper.Map<BorrowDetailModel>(entity);
+        return entity is null ? null : Enrich(mapper.Map<BorrowDetailModel>(entity), entity);
     }
 
     public async Task<BorrowDetailModel> CreateAsync(BorrowCreateModel model, Guid issuedByEmployeeId)
@@ -81,7 +115,8 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 
         var created = await unitOfWork.GetRepository<BorrowEntity>().InsertAsync(entity);
         await unitOfWork.CommitAsync();
-        return mapper.Map<BorrowDetailModel>(created);
+        return await GetByIdAsync(created.Id)
+            ?? mapper.Map<BorrowDetailModel>(created);
     }
 
     public async Task<BorrowDetailModel> ReturnAsync(Guid borrowId, BorrowReturnModel model, Guid receivedByEmployeeId)
@@ -95,21 +130,52 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
         if (entity.BorrowState != BorrowState.Active)
             throw new DomainException($"Borrow {borrowId} cannot be returned because it is already in state '{entity.BorrowState}'.");
 
+        var returnedLate = DateTime.UtcNow.Date > entity.DueDate.Date;
         entity.BorrowState = BorrowState.Returned;
-        entity.ReturnState = model.ReturnState;
+        entity.ReturnState = returnedLate ? ReturnState.ReturnedLate : ReturnState.ReturnedOnTime;
         entity.ReceivedByEmployeeId = receivedByEmployeeId;
 
         if (entity.PhysicalCopy is null)
             throw new KeyNotFoundException($"PhysicalCopy for borrow {borrowId} could not be loaded.");
 
-        entity.PhysicalCopy.State = model.ReturnState switch
-        {
-            ReturnState.ReturnedDamaged => PhysicalCopyState.Damaged,
-            _ => PhysicalCopyState.Available,
-        };
+        var requestedCopyState = model.PhysicalCopyState;
+        if (requestedCopyState is null && model.ReturnState == ReturnState.ReturnedDamaged)
+            requestedCopyState = PhysicalCopyState.Damaged;
+
+        entity.PhysicalCopy.State = requestedCopyState is PhysicalCopyState.Damaged or PhysicalCopyState.Lost
+            ? requestedCopyState.Value
+            : PhysicalCopyState.Available;
 
         var updated = await unitOfWork.GetRepository<BorrowEntity>().UpdateAsync(entity,q=>q.Include(b => b.PhysicalCopy));
         await unitOfWork.CommitAsync();
-        return mapper.Map<BorrowDetailModel>(updated);
+        return await GetByIdAsync(updated.Id)
+            ?? mapper.Map<BorrowDetailModel>(updated);
+    }
+
+    private BorrowListModel ToListModel(BorrowEntity entity)
+    {
+        var model = mapper.Map<BorrowListModel>(entity);
+        model.UserName = entity.User is null ? null : $"{entity.User.Name} {entity.User.Surname}";
+        model.UserEmail = entity.User?.Email;
+        model.TitleName = entity.PhysicalCopy?.Title?.TitleName;
+        model.CopyEvidenceIdentifier = entity.PhysicalCopy?.EvidenceIdentifier;
+        model.PhysicalCopyState = entity.PhysicalCopy?.State;
+        model.IsOverdue = entity.BorrowState == BorrowState.Active && entity.DueDate < DateTime.UtcNow;
+        model.DaysOverdue = model.IsOverdue ? Math.Max(0, (DateTime.UtcNow.Date - entity.DueDate.Date).Days) : 0;
+        model.ReturnedLate = entity.BorrowState == BorrowState.Returned && entity.ReturnState == ReturnState.ReturnedLate;
+        return model;
+    }
+
+    private static BorrowDetailModel Enrich(BorrowDetailModel model, BorrowEntity entity)
+    {
+        model.UserName = entity.User is null ? null : $"{entity.User.Name} {entity.User.Surname}";
+        model.UserEmail = entity.User?.Email;
+        model.TitleName = entity.PhysicalCopy?.Title?.TitleName;
+        model.CopyEvidenceIdentifier = entity.PhysicalCopy?.EvidenceIdentifier;
+        model.PhysicalCopyState = entity.PhysicalCopy?.State;
+        model.IsOverdue = entity.BorrowState == BorrowState.Active && entity.DueDate < DateTime.UtcNow;
+        model.DaysOverdue = model.IsOverdue ? Math.Max(0, (DateTime.UtcNow.Date - entity.DueDate.Date).Days) : 0;
+        model.ReturnedLate = entity.BorrowState == BorrowState.Returned && entity.ReturnState == ReturnState.ReturnedLate;
+        return model;
     }
 }

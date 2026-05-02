@@ -16,6 +16,9 @@ using LibraryInformationSystem.DAL.FileProviders;
 using LibraryInformationSystem.DAL.Installers;
 using LibraryInformationSystem.DAL.Options;
 using LibraryInformationSystem.Infrastructure.FileProviders;
+using LibraryInformationSystem.Infrastructure.Options;
+using LibraryInformationSystem.Infrastructure.Services;
+using LibraryInformationSystem.Infrastructure.Services.Interfaces;
 using Mapster;
 using MapsterMapper;
 using Microsoft.AspNetCore.Identity;
@@ -26,9 +29,12 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
-var frontendOrigin = builder.Configuration["Frontend:Origin"] ?? "http://localhost:3000";
+var frontendOptions = builder.Configuration.GetSection("Frontend").Get<FrontendOptions>() ?? new FrontendOptions();
+var frontendOrigin = frontendOptions.Origin;
 
 builder.Services.AddScoped<IDataSeeder, TestingSeeds>();
+builder.Services.Configure<FrontendOptions>(builder.Configuration.GetSection("Frontend"));
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 
 // DAL
 var dalOptions = new DALOptions
@@ -58,8 +64,9 @@ builder.Services.AddSingleton(new MinioOptions
 {
     BucketName = builder.Configuration["Minio:BucketName"] ?? "library",
 });
-builder.Services.AddScoped<LibraryInformationSystem.Infrastructure.Services.Interfaces.IAuthenticationService, 
-    LibraryInformationSystem.Infrastructure.Services.AuthenticationService>();
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<IPasswordResetLinkFactory, PasswordResetLinkFactory>();
 
 builder.Services.AddSingleton(provider =>
 {
@@ -77,6 +84,8 @@ builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     {
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
+        o.ExpireTimeSpan = TimeSpan.FromDays(30);
+        o.SlidingExpiration = true;
         o.Events.OnRedirectToLogin = ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;

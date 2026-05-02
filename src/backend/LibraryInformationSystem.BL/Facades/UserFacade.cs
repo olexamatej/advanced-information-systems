@@ -10,6 +10,8 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
 {
+    private const string DefaultRole = "Customer";
+
     public async Task<IEnumerable<UserListModel>> GetAllAsync(string? search = null)
     {
         var query = unitOfWork.GetUserManager().Users.AsQueryable();
@@ -53,9 +55,16 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         if (!result.Succeeded)
             throw new DomainException(result.Errors.Select(e => e.Description));
 
+        var roleResult = await unitOfWork.GetUserManager().AddToRoleAsync(user, DefaultRole);
+        if (!roleResult.Succeeded)
+        {
+            await unitOfWork.GetUserManager().DeleteAsync(user);
+            throw new DomainException(roleResult.Errors.Select(e => e.Description));
+        }
+
         var created = mapper.Map<UserDetailModel>(user);
         await unitOfWork.CommitAsync();
-        created.Roles = [];
+        created.Roles = (await unitOfWork.GetUserManager().GetRolesAsync(user)).ToList();
         return created;
     }
 

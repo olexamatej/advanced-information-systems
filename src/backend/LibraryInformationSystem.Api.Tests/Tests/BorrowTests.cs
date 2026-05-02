@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.DAL.Seeds;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
@@ -142,11 +144,13 @@ public class BorrowTests(LibraryApiFactory factory)
     public async Task Create_ThenGetById_ReturnsCreatedBorrow()
     {
         var client = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(client, copyCount: 0);
+        var copyId = await CreateCopyAsync(client, titleId, PhysicalCopyState.Available);
 
         var createRes = await client.PostAsJsonAsync("/api/borrows", new
         {
             UserId = TestingSeeds.UserCustomerId,
-            PhysicalCopyId = TestingSeeds.CopyLotrId,
+            PhysicalCopyId = copyId,
             DueDate = DateTime.UtcNow.AddDays(21),
         });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -384,6 +388,62 @@ public class BorrowTests(LibraryApiFactory factory)
     }
 
     [Fact]
+    public async Task Create_WhenAllFreeCopiesAreReserved_ReturnsNonSuccess()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(client, copyCount: 0);
+        var copyId = await CreateCopyAsync(client, titleId, PhysicalCopyState.Available);
+
+        var reservationRes = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+        reservationRes.EnsureSuccessStatusCode();
+
+        var borrowRes = await client.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = TestingSeeds.UserEmployeeId,
+            PhysicalCopyId = copyId,
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+
+        Assert.False(borrowRes.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, borrowRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithMatchingReservation_FulfillsReservation()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var titleId = await CreateBookWithCopiesAsync(client, copyCount: 0);
+        var copyId = await CreateCopyAsync(client, titleId, PhysicalCopyState.Available);
+
+        var reservationRes = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            TitleId = titleId,
+        });
+        reservationRes.EnsureSuccessStatusCode();
+        var reservationId = System.Text.Json.JsonDocument.Parse(await reservationRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var borrowRes = await client.PostAsJsonAsync("/api/borrows", new
+        {
+            UserId = TestingSeeds.UserCustomerId,
+            PhysicalCopyId = copyId,
+            DueDate = DateTime.UtcNow.AddDays(14),
+        });
+        borrowRes.EnsureSuccessStatusCode();
+
+        var reservationDetailRes = await client.GetAsync($"/api/reservations/{reservationId}");
+        reservationDetailRes.EnsureSuccessStatusCode();
+        var body = await reservationDetailRes.Content.ReadAsStringAsync();
+
+        Assert.Contains("Fulfilled", body);
+    }
+
+    [Fact]
     public async Task GetAll_WithEmployee_DoesNotReturn500()
     {
         var client = await factory.LoginAsEmployeeAsync();
@@ -392,5 +452,43 @@ public class BorrowTests(LibraryApiFactory factory)
 
         Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    private async Task<Guid> CreateBookWithCopiesAsync(HttpClient employeeClient, int copyCount)
+    {
+        var isbn = Guid.NewGuid().ToString("N")[..13];
+        var createTitleRes = await employeeClient.PostAsJsonAsync("/api/inventory/titles/books", new
+        {
+            TitleName = $"Borrow Test {Guid.NewGuid():N}",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 120,
+            Isbn = isbn,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+        createTitleRes.EnsureSuccessStatusCode();
+        var titleId = System.Text.Json.JsonDocument.Parse(await createTitleRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        for (var index = 0; index < copyCount; index++)
+        {
+            await CreateCopyAsync(employeeClient, titleId, PhysicalCopyState.Available);
+        }
+
+        return titleId;
+    }
+
+    private static async Task<Guid> CreateCopyAsync(HttpClient employeeClient, Guid titleId, PhysicalCopyState state)
+    {
+        var createCopyRes = await employeeClient.PostAsJsonAsync("/api/inventory/copies", new
+        {
+            TitleId = titleId,
+            PurchaseDate = DateTime.UtcNow.AddDays(-1),
+            State = state,
+        });
+        createCopyRes.EnsureSuccessStatusCode();
+
+        return System.Text.Json.JsonDocument.Parse(await createCopyRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
     }
 }

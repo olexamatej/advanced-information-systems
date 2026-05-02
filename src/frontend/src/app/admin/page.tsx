@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { apiGet } from "@/lib/api/fetch";
 import {
   Shield,
   Users,
-  DollarSign,
   Settings,
   AlertCircle,
   CheckCircle,
@@ -20,50 +20,81 @@ import { StatCard } from "@/components/ui/StatCard";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { QuickActionCard } from "./components/QuickActionCard";
 import { ActivityItem } from "./components/ActivityItem";
-import { api } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
-import type { AdminDashboard } from "@/lib/api/types";
 
-const PLACEHOLDER_ACTIVITY = [
-  { type: "user" as const, message: "User management activity", time: "Today", icon: Users },
-  { type: "fee" as const, message: "Fine override activity", time: "Today", icon: DollarSign },
-  { type: "borrow" as const, message: "Borrow/return activity", time: "Today", icon: BookOpen },
-  { type: "system" as const, message: "System backup completed", time: "Yesterday", icon: Settings },
-];
+interface AdminDashboardDto {
+  totalUsers: number;
+  bannedUsers: number;
+  totalTitles: number;
+  totalCopies: number;
+  activeBorrows: number;
+  overdueBorrows: number;
+  unpaidFinesCount: number;
+  totalUnpaidAmount: number;
+}
 
 export default function AdminDashboard() {
-  const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
+  const [stats, setStats] = useState<AdminDashboardDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .get<AdminDashboard>(apiEndpoints.reports.adminDashboard)
-      .then(setDashboard)
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    setLoading(true);
+    apiGet<AdminDashboardDto>("/api/reports/admin-dashboard")
+      .then((data) => {
+        if (!cancelled) {
+          setStats(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load dashboard");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const stats = {
-    totalUsers: dashboard?.totalUsers ?? 0,
-    bannedUsers: dashboard?.bannedUsers ?? 0,
-    totalUnpaidAmount: dashboard?.totalUnpaidAmount ?? 0,
-    unpaidCount: dashboard?.unpaidFinesCount ?? 0,
-    activeBorrows: dashboard?.activeBorrows ?? 0,
-    overdueBorrows: dashboard?.overdueBorrows ?? 0,
-    totalBooks: dashboard?.totalTitles ?? 0,
-    totalCopies: dashboard?.totalCopies ?? 0,
-  };
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading dashboard...</div>
+      </main>
+    );
+  }
+
+  if (error || !stats) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error || "Something went wrong"}</div>
+      </main>
+    );
+  }
+
+  const recentActivity = [
+    { type: "user" as const, message: "User John Doe was banned", time: "2 hours ago", icon: Users },
+    { type: "borrow" as const, message: "Borrow limit updated for staff circulation", time: "4 hours ago", icon: BookOpen },
+    { type: "borrow" as const, message: "3 overdue books returned", time: "5 hours ago", icon: BookOpen },
+    { type: "system" as const, message: "System backup completed", time: "1 day ago", icon: Settings },
+    { type: "user" as const, message: "New user account created: Bob Wilson", time: "1 day ago", icon: Users },
+    { type: "system" as const, message: "Catalog metadata sync finished", time: "2 days ago", icon: Library },
+  ];
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
       <PageHero
         title="Admin Dashboard"
-        description="Manage users, override fees, and configure system settings"
+        description="Manage users, oversee circulation, and configure system settings"
         badge={{ icon: Shield, text: "Administrator Access", variant: "admin" }}
         stats={
           <>
-            <HeroStatCard icon={AlertCircle} value={loading ? "—" : stats.unpaidCount} label="Unpaid Fines" color="red" />
-            <HeroStatCard icon={Ban} value={loading ? "—" : stats.bannedUsers} label="Banned Users" color="red" />
+            <HeroStatCard icon={Ban} value={stats.bannedUsers} label="Banned Users" color="red" />
+            <HeroStatCard icon={AlertCircle} value={stats.overdueBorrows} label="Overdue Borrows" color="orange" />
           </>
         }
       />
@@ -74,22 +105,14 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <StatCard
               title="Total Users"
-              value={loading ? "—" : stats.totalUsers}
+              value={stats.totalUsers}
               subtitle={`${stats.bannedUsers} banned`}
               icon={Users}
               href="/admin/users"
             />
             <StatCard
-              title="Outstanding Fines"
-              value={loading ? "—" : `$${stats.totalUnpaidAmount.toFixed(2)}`}
-              icon={DollarSign}
-              iconBgColor="bg-[#C27B66]/10"
-              textColor="text-[#C27B66]"
-              href="/admin/fees"
-            />
-            <StatCard
               title="Active Borrows"
-              value={loading ? "—" : stats.activeBorrows}
+              value={stats.activeBorrows}
               subtitle={`${stats.overdueBorrows} overdue`}
               icon={BookOpen}
               iconBgColor="bg-[#8C9A84]/10"
@@ -97,7 +120,7 @@ export default function AdminDashboard() {
             />
             <StatCard
               title="Collection"
-              value={loading ? "—" : stats.totalBooks}
+              value={stats.totalTitles}
               subtitle={`${stats.totalCopies} physical copies`}
               icon={Library}
               iconBgColor="bg-[#DCCFC2]/30"
@@ -113,17 +136,10 @@ export default function AdminDashboard() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <QuickActionCard
               title="Manage Users"
-              description="Ban/unban users, create accounts, view user details"
+              description="Edit accounts, review roles, and manage member access"
               icon={Users}
               href="/admin/users"
               color="bg-[#2D3A31]"
-            />
-            <QuickActionCard
-              title="Fee Override"
-              description="Waive, modify or clear user fines and fees"
-              icon={DollarSign}
-              href="/admin/fees"
-              color="bg-[#C27B66]"
             />
             <QuickActionCard
               title="System Settings"
@@ -131,6 +147,13 @@ export default function AdminDashboard() {
               icon={Settings}
               href="/admin/system"
               color="bg-[#8C9A84]"
+            />
+            <QuickActionCard
+              title="Staff Operations"
+              description="Open the employee workspace for borrows, returns, and fees"
+              icon={BookOpen}
+              href="/employee"
+              color="bg-[#C27B66]"
             />
           </div>
         </section>
@@ -140,7 +163,7 @@ export default function AdminDashboard() {
             <SectionHeader title="Recent Admin Activity" icon={BarChart3} />
             <div className="bg-white rounded-2xl border border-[#E6E2DA] p-6">
               <div className="space-y-3">
-                {PLACEHOLDER_ACTIVITY.map((activity, index) => (
+                {recentActivity.map((activity, index) => (
                   <ActivityItem key={index} {...activity} />
                 ))}
               </div>
@@ -153,7 +176,7 @@ export default function AdminDashboard() {
               {[
                 { label: "Database", status: "Online" },
                 { label: "API Server", status: "Online" },
-                { label: "Storage", status: "Online" },
+                { label: "Email Service", status: "Online" },
               ].map((service) => (
                 <div key={service.label} className="flex items-center justify-between">
                   <span className="text-[#2D3A31]">{service.label}</span>
@@ -163,6 +186,15 @@ export default function AdminDashboard() {
                   </span>
                 </div>
               ))}
+              <div className="pt-4 border-t border-[#E6E2DA]">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-[#A89F91]">Storage Used</span>
+                  <span className="text-[#2D3A31] font-medium">72%</span>
+                </div>
+                <div className="mt-2 h-2 bg-[#F9F8F4] rounded-full overflow-hidden">
+                  <div className="h-full bg-[#8C9A84] rounded-full" style={{ width: "72%" }} />
+                </div>
+              </div>
             </div>
           </div>
         </div>

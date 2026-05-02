@@ -1,41 +1,96 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { Users, UserCheck, UserX, DollarSign } from "lucide-react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Users, UserCheck, UserX, BookOpen, DollarSign } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { UserWithStats, BorrowWithDetails } from "./components/types";
+import { apiGet } from "@/lib/api/fetch";
+import { UserWithStats } from "./components/types";
 import { UserCard } from "./components/UserCard";
 import { UserDetailsModal } from "./components/UserDetailsModal";
-import { api } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
-import type { UserList, BorrowList, BorrowDetail } from "@/lib/api/types";
 
-function toUserWithStats(u: UserList): UserWithStats {
-  return { ...u, activeBorrows: 0, totalBorrows: 0, totalFines: 0, unpaidFines: 0, overdueBorrows: 0 };
+interface UserDto {
+  id: string;
+  name: string;
+  surname: string;
+  email: string;
+  userBanned: boolean;
+  roles: string[];
+}
+
+interface BorrowDto {
+  id: string;
+  userId: string;
+  physicalCopyId: string;
+  borrowTimeStamp: string;
+  dueDate: string;
+  borrowState: string;
+  returnState: string;
+}
+
+interface FineDto {
+  id: string;
+  borrowId: string;
+  userId: string;
+  amount: number;
+  paid: boolean;
+}
+
+function normalizeRoles(roles: string[]) {
+  return roles.length > 0 ? roles : ["Customer"];
 }
 
 export default function EmployeeUserManagementPage() {
   const [users, setUsers] = useState<UserWithStats[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showFilters, setShowFilters] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserWithStats | null>(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
-  const [selectedUserBorrows, setSelectedUserBorrows] = useState<BorrowWithDetails[]>([]);
-  const [loadingBorrows, setLoadingBorrows] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [usersRes, borrowsRes, finesRes] = await Promise.all([
+        apiGet<UserDto[]>("/api/users"),
+        apiGet<BorrowDto[]>("/api/borrows"),
+        apiGet<FineDto[]>("/api/fines"),
+      ]);
+
+      const mapped = usersRes.map((user) => {
+        const userBorrows = borrowsRes.filter((b) => b.userId === user.id);
+        const userFines = finesRes.filter((f) => f.userId === user.id);
+        const activeBorrows = userBorrows.filter((b) => b.borrowState === "Active");
+        const overdueBorrows = activeBorrows.filter((b) => new Date(b.dueDate) < new Date());
+
+        return {
+          ...user,
+          roles: normalizeRoles(user.roles),
+          activeBorrows: activeBorrows.length,
+          totalBorrows: userBorrows.length,
+          totalFines: userFines.reduce((sum, f) => sum + f.amount, 0),
+          unpaidFines: userFines.filter((f) => !f.paid).length,
+          overdueBorrows: overdueBorrows.length,
+        };
+      });
+
+      setUsers(mapped);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    api
-      .get<UserList[]>(apiEndpoints.users.list())
-      .then((list) => setUsers(list.map(toUserWithStats)))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+    fetchData();
+  }, [fetchData]);
 
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
@@ -44,10 +99,12 @@ export default function EmployeeUserManagementPage() {
         user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         user.surname.toLowerCase().includes(searchQuery.toLowerCase()) ||
         user.email.toLowerCase().includes(searchQuery.toLowerCase());
+
       const matchesStatus =
         statusFilter === "All" ||
         (statusFilter === "Active" && !user.userBanned) ||
         (statusFilter === "Banned" && user.userBanned);
+
       return matchesSearch && matchesStatus;
     });
   }, [users, searchQuery, statusFilter]);
@@ -55,49 +112,14 @@ export default function EmployeeUserManagementPage() {
   const stats = useMemo(() => {
     const activeUsers = users.filter((u) => !u.userBanned).length;
     const bannedUsers = users.filter((u) => u.userBanned).length;
-    return { totalUsers: users.length, activeUsers, bannedUsers };
+    const totalBorrows = users.reduce((sum, u) => sum + u.totalBorrows, 0);
+    const totalFines = users.reduce((sum, u) => sum + u.totalFines, 0);
+    return { totalUsers: users.length, activeUsers, bannedUsers, totalBorrows, totalFines };
   }, [users]);
 
-  const openDetailsModal = async (user: UserWithStats) => {
-    setSelectedUser(user);
-    setIsDetailsModalOpen(true);
-    setLoadingBorrows(true);
-    try {
-      const borrowList = await api.get<BorrowList[]>(apiEndpoints.users.borrows(user.id));
-      const details = await Promise.all(
-        borrowList.map((b) => api.get<BorrowDetail>(apiEndpoints.borrows.detail(b.id)))
-      );
-      const borrows: BorrowWithDetails[] = details.map((b) => {
-        const isOverdue = b.borrowState === "Overdue" || new Date(b.dueDate) < new Date();
-        const daysRemaining = Math.ceil((new Date(b.dueDate).getTime() - Date.now()) / 86400000);
-        return {
-          id: b.id,
-          titleName: b.physicalCopy?.titleName ?? "Unknown Title",
-          copyId: b.physicalCopy?.evidenceIdentifier ?? b.physicalCopy?.id ?? "—",
-          isOverdue,
-          daysRemaining,
-          borrowState: b.borrowState,
-          dueDate: b.dueDate,
-          borrowTimeStamp: b.borrowTimeStamp,
-        };
-      });
-      setSelectedUserBorrows(borrows);
-    } catch {
-      setSelectedUserBorrows([]);
-    } finally {
-      setLoadingBorrows(false);
-    }
-  };
-
-  const handleReturnBook = async (borrowId: string) => {
-    try {
-      await api.post(apiEndpoints.borrows.returnBorrow(borrowId), { returnState: "ReturnedOnTime" });
-      setSelectedUserBorrows((prev) =>
-        prev.map((b) => (b.id === borrowId ? { ...b, borrowState: "Returned" } : b))
-      );
-    } catch {
-      // silently fail
-    }
+  const handleUpdateUser = (updated: UserWithStats) => {
+    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    setSelectedUser(updated);
   };
 
   const clearFilters = () => {
@@ -105,20 +127,41 @@ export default function EmployeeUserManagementPage() {
     setStatusFilter("All");
   };
 
+  const openDetailsModal = (user: UserWithStats) => {
+    setSelectedUser(user);
+    setIsDetailsModalOpen(true);
+  };
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#A89F91]">Loading...</div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
+        <div className="text-[#C27B66]">{error}</div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
       <PageHero
         backHref="/employee"
         backLabel="Back to Dashboard"
         title="User Management"
-        description="View users, their borrows, and manage accounts"
+        description="View users, inspect their borrows, and manage account fines"
         badge={{ icon: Users, text: "Staff Portal" }}
         stats={
           <>
             <HeroStatCard icon={Users} value={stats.totalUsers} label="Total Users" color="green" />
             <HeroStatCard icon={UserCheck} value={stats.activeUsers} label="Active" color="beige" />
             <HeroStatCard icon={UserX} value={stats.bannedUsers} label="Banned" color="red" />
-            <HeroStatCard icon={DollarSign} value="—" label="Outstanding" color="orange" />
+            <HeroStatCard icon={DollarSign} value={`$${stats.totalFines.toFixed(2)}`} label="Outstanding" color="orange" />
           </>
         }
       />
@@ -145,12 +188,9 @@ export default function EmployeeUserManagementPage() {
           />
         </FilterToolbar>
 
-        <SectionHeader
-          title={loading ? "Loading…" : `Users (${filteredUsers.length})`}
-          icon={Users}
-        />
+        <SectionHeader title={`Users (${filteredUsers.length})`} icon={Users} />
 
-        {!loading && filteredUsers.length === 0 ? (
+        {filteredUsers.length === 0 ? (
           <EmptyState
             icon={Users}
             title="No users found"
@@ -178,11 +218,9 @@ export default function EmployeeUserManagementPage() {
         onClose={() => {
           setIsDetailsModalOpen(false);
           setSelectedUser(null);
-          setSelectedUserBorrows([]);
         }}
         user={selectedUser}
-        borrows={loadingBorrows ? [] : selectedUserBorrows}
-        onReturnBook={handleReturnBook}
+        onUpdateUser={handleUpdateUser}
       />
     </main>
   );

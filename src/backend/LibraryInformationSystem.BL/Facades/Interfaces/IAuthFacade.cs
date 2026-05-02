@@ -10,4 +10,5 @@ public interface IAuthFacade
     Task LogoutAsync();
     Task<UserDetailModel?> GetMeAsync(Guid userId);
     Task ForgotPasswordAsync(ForgotPasswordModel model);
+    Task ResetPasswordAsync(ResetPasswordModel model);
 }

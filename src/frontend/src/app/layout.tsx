@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Playfair_Display, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
-import { AuthProvider } from "@/lib/auth/AuthContext";
+import { Providers } from "@/components/Providers";
 
 const playfair = Playfair_Display({
   variable: "--font-heading",
@@ -35,6 +35,7 @@ export default function RootLayout({
       className={`${playfair.variable} ${sourceSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col relative">
+        {/* Paper Grain Texture Overlay - Defining element of botanical design */}
         <div
           className="pointer-events-none fixed inset-0 z-50 opacity-[0.015]"
           style={{
@@ -43,10 +44,10 @@ export default function RootLayout({
           }}
           aria-hidden="true"
         />
-        <AuthProvider>
+        <Providers>
           <Header />
           {children}
-        </AuthProvider>
+        </Providers>
       </body>
     </html>
   );

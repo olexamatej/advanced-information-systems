@@ -28,3 +28,10 @@ pnpm --dir src/frontend dev
 - Backend health: http://localhost:5156/api/health
 - Backend OpenAPI: http://localhost:5156/openapi/v1.json
 - MinIO console: http://localhost:9001
+
+# Email for SMTP
+
+URL:        https://ethereal.email/
+Name:       Lila McGlynn
+Emial:      lila20@ethereal.email
+Password: 	wTxhGueBcbAhTWyGU6

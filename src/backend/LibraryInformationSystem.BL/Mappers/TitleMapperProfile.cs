@@ -26,8 +26,9 @@ public class TitleMapperProfile : IRegister
             .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count)
             .Ignore(dest => dest.AvailableCopies); // computed in facade
         
-        // CoverImageId is only applied when present, so it's handled conditionally in the facade.
+        // Cover image relation is handled manually in the facade from either file id or plain URL.
         config.NewConfig<TitleUpdateModel, TitleEntity>()
+            .Ignore(dest => dest.CoverImage)
             .Ignore(dest => dest.CoverImageId);
     }
 }

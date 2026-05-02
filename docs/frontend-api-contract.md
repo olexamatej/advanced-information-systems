@@ -44,15 +44,12 @@ be implemented cleanly:
 - `FileEntity` exists and `TitleEntity` references `CoverImageId`, but the
   visible migration still has an older `CoverImage` string column and no Files
   table. Confirm/regenerate migrations before file/cover endpoints.
-- `FineEntity.PayDate` is non-nullable. The frontend needs unpaid fines, so the
-  API should either return `payDate: null` for unpaid fines after making the
-  entity nullable, or agree on a non-null sentinel value.
 
 ## Common API Rules
 
 - Base path: `/api`
 - Base URL in local development: `http://localhost:5156`
-- Auth after login: `Authorization: Bearer <accessToken>`
+- Auth is cookie-based (`credentials: "include"`). No JWT tokens are returned.
 - Dates: ISO 8601 strings.
 - Enums: return enum names as strings, not numeric enum values.
 - Errors: use RFC 7807 problem details where possible.
@@ -92,12 +89,13 @@ type PhysicalCopyState =
   | "Lost"
   | "Damaged";
 
-type BorrowState = "Active" | "Returned" | "Lost";
+type BorrowState = "Active" | "Returned" | "Overdue" | "Lost";
 
 type ReturnState =
   | "NotReturned"
   | "ReturnedOnTime"
-  | "ReturnedLate";
+  | "ReturnedLate"
+  | "ReturnedDamaged";
 
 type ReservationState = "Active" | "Fulfilled" | "Cancelled" | "Expired";
 
@@ -212,11 +210,12 @@ interface FineDto {
 
 | Method | Endpoint | Frontend use | Body/query | Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/auth/login` | Login form | `{ email, password, rememberMe? }` | `{ accessToken, refreshToken?, user: UserDto }` |
-| `POST` | `/api/auth/register` | Create account | `{ name, surname, email, password }` | `{ user: UserDto }` |
+| `POST` | `/api/auth/login` | Login form | `{ email, password, rememberMe? }` | `UserDto` |
+| `POST` | `/api/auth/register` | Create account | `{ name, surname, email, password }` | `UserDto` |
 | `POST` | `/api/auth/logout` | Sign out | none | `204` |
 | `GET` | `/api/auth/me` | Current signed-in user | none | `UserDto` |
 | `POST` | `/api/auth/forgot-password` | Forgot password form | `{ email }` | `202` |
+| `POST` | `/api/auth/reset-password` | Reset password form | `{ email, token, newPassword }` | `200` |
 | `GET` | `/api/roles` | Admin role filter and role picker | none | `{ id: Guid, name: string }[]` |
 
 ## Catalog
@@ -226,10 +225,10 @@ Catalog endpoints are read-only views over `Titles`, `Books`, `Magazines`,
 
 | Method | Endpoint | Frontend use | Body/query | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/catalog/meta` | Filters/enums | none | `{ genres, titleTypes, physicalCopyStates }` |
+| `GET` | `/api/catalog/meta` | Filters/enums | none | `{ genres }` |
 | `GET` | `/api/catalog/titles` | Catalog grid/list | `search`, `genre`, `type`, `availableOnly`, `page`, `pageSize`, `sort`, `direction` | `PageResult<TitleListItemDto>` |
 | `GET` | `/api/catalog/titles/{titleId}` | Catalog detail | none | `TitleDto` |
-| `GET` | `/api/catalog/titles/{titleId}/availability` | Availability panel | none | `{ titleId, totalCopies, availableCopies, reservedCopies, borrowedCopies, isAvailable }` |
+| `GET` | `/api/catalog/titles/{titleId}/availability` | Availability panel | none | `{ titleId, totalCopies, availableCopies }` |
 
 Availability should be derived from `PhysicalCopyState.Available`.
 
@@ -328,6 +327,10 @@ interface TitleUpsertRequest {
 
 Authors map to `AuthorEntity` and its many-to-many relation with titles.
 
+> Note: the backend `GET /api/authors` endpoint currently accepts `page` and
+> `pageSize` only. Adding `search` to the backend query model would let the
+> frontend filter authors server-side.
+
 | Method | Endpoint | Frontend use | Body/query | Response |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/authors` | Author picker/list | `search`, `page`, `pageSize` | `PageResult<AuthorDto>` |
@@ -414,11 +417,12 @@ Reports are read-only aggregations over the current schema.
 
 ## Files
 
-These endpoints should wait until the `FileEntity` migration is confirmed.
+`FileEntity` exists and `TitleEntity` references `CoverImageId`, but the current
+implementation uses a presigned-URL flow rather than direct multipart upload.
 
 | Method | Endpoint | Frontend use | Body/query | Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/files` | Upload cover image | multipart file | `FileDto` |
+| `POST` | `/api/files` | Request upload URL | `{ fileName, contentType }` | `{ presignedUrl, fileId }` |
 | `GET` | `/api/files/{fileId}` | File metadata | none | `FileDto` |
 | `DELETE` | `/api/files/{fileId}` | Delete file | none | `204` |
 

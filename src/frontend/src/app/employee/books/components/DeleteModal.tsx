@@ -21,7 +21,7 @@ export function DeleteModal({ isOpen, onClose, book, onConfirm }: DeleteModalPro
           <AlertCircle className="w-8 h-8 text-[#C27B66]" strokeWidth={1.5} />
         </div>
         <p className="text-[#A89F91] mb-6">
-          Are you sure you want to delete "{book.title}"? This action cannot be undone.
+          Are you sure you want to delete &ldquo;{book.title}&rdquo;? This action cannot be undone.
         </p>
         <div className="flex gap-3">
           <button

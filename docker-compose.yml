@@ -1,35 +1,34 @@
 services:
   postgres:
-      image: postgres:15.17-trixie
-      container_name: ais-postgres
-      restart: unless-stopped
-      ports:
-        - "${POSTGRES_PORT}:5432"
-      environment:
-        POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-        POSTGRES_DB: "${POSTGRES_DB}"
-        POSTGRES_USER: "${POSTGRES_USER}"
-      volumes:
-        - postgres_data:/var/lib/postgresql/data
-      healthcheck:
-        test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-        interval: 10s
-        timeout: 5s
-        retries: 10
-        start_period: 20s
+    image: postgres:15.17-trixie
+    container_name: ais-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB: "${POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - ais-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   minio:
     image: minio/minio:latest
     container_name: ais-minio
     restart: unless-stopped
-    ports:
-      - "${MINIO_PORT}:9000"
-      - "${MINIO_CONSOLE_PORT}:9001"
     environment:
       MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
       MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
     volumes:
       - minio_data:/data
+    networks:
+      - ais-internal
     command: server /data --console-address ":9001"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
@@ -37,6 +36,64 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: ais-minio-init
+    networks:
+      - ais-internal
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD} &&
+        mc mb --ignore-existing local/${MINIO_BUCKET_NAME} &&
+        echo 'Bucket ready.'
+      "
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: src/backend/Dockerfile
+    container_name: ais-backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      Frontend__Origin: "${FRONTEND_ORIGIN:-http://localhost:3000}"
+      Minio__ServiceUrl: "http://minio:9000"
+      Minio__AccessKey: "${MINIO_ROOT_USER}"
+      Minio__SecretKey: "${MINIO_ROOT_PASSWORD}"
+      Minio__BucketName: "${MINIO_BUCKET_NAME}"
+    networks:
+      - ais-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: "http://backend:8080"
+    container_name: ais-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks:
+      - ais-internal
+    depends_on:
+      - backend
+
+networks:
+  ais-internal:
+    driver: bridge
 
 volumes:
   postgres_data:

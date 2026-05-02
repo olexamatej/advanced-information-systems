@@ -60,6 +60,10 @@ var s3Credentials = new Amazon.Runtime.BasicAWSCredentials(
     builder.Configuration["Minio:SecretKey"] ?? "");
 builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(s3Credentials, s3Config));
 builder.Services.AddSingleton<IObjectStorageProvider, S3ObjectStorageProvider>();
+builder.Services.AddSingleton(new MinioOptions
+{
+    BucketName = builder.Configuration["Minio:BucketName"] ?? "library",
+});
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IPasswordResetLinkFactory, PasswordResetLinkFactory>();

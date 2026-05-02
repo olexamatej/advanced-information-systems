@@ -72,20 +72,36 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         };
     }
 
-    public async Task<TitleDetailModel> CreateBookAsync(BookCreateModel model)
+    public async Task<TitleDetailModel> CreateAsync(TitleCreateModel model)
     {
         var authors = await LoadAuthorsAsync(model.AuthorIds);
+        var entityId = Guid.NewGuid();
 
-        var entity = new BookEntity
+        TitleEntity entity = model.Type switch
         {
-            Id = Guid.NewGuid(),
-            TitleName = model.TitleName,
-            Genre = model.Genre,
-            PublicationDate = model.PublicationDate,
-            Pages = model.Pages,
-            Description = NormalizeDescription(model.Description),
-            Isbn = model.Isbn,
-            Authors = authors,
+            "Book" => new BookEntity
+            {
+                Id = entityId,
+                TitleName = model.TitleName,
+                Genre = model.Genre,
+                PublicationDate = model.PublicationDate,
+                Pages = model.Pages,
+                Description = NormalizeDescription(model.Description),
+                Isbn = model.Isbn ?? throw new DomainException("Isbn is required for a Book."),
+                Authors = authors,
+            },
+            "Magazine" => new MagazineEntity
+            {
+                Id = entityId,
+                TitleName = model.TitleName,
+                Genre = model.Genre,
+                PublicationDate = model.PublicationDate,
+                Pages = model.Pages,
+                Description = NormalizeDescription(model.Description),
+                Issn = model.Issn ?? throw new DomainException("Issn is required for a Magazine."),
+                Authors = authors,
+            },
+            _ => throw new DomainException($"Unknown type '{model.Type}'. Valid values are 'Book' and 'Magazine'."),
         };
 
         var coverImage = await ResolveCoverImageAsync(model.CoverImageId, model.CoverImageUrl);
@@ -95,38 +111,16 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             entity.CoverImage = coverImage;
         }
 
-        await unitOfWork.GetRepository<BookEntity>().InsertAsync(entity);
-        await unitOfWork.CommitAsync();
-
-        var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)
-            ?? throw new KeyNotFoundException($"Title {entity.Id} not found.");
-        return MapTitleDetail(created, activeReservationCount: 0);
-    }
-
-    public async Task<TitleDetailModel> CreateMagazineAsync(MagazineCreateModel model)
-    {
-        var authors = await LoadAuthorsAsync(model.AuthorIds);
-
-        var entity = new MagazineEntity
+        switch (entity)
         {
-            Id = Guid.NewGuid(),
-            TitleName = model.TitleName,
-            Genre = model.Genre,
-            PublicationDate = model.PublicationDate,
-            Pages = model.Pages,
-            Description = NormalizeDescription(model.Description),
-            Issn = model.Issn,
-            Authors = authors,
-        };
-
-        var coverImage = await ResolveCoverImageAsync(model.CoverImageId, model.CoverImageUrl);
-        if (coverImage is not null)
-        {
-            entity.CoverImageId = coverImage.Id;
-            entity.CoverImage = coverImage;
+            case BookEntity book:
+                await unitOfWork.GetRepository<BookEntity>().InsertAsync(book);
+                break;
+            case MagazineEntity magazine:
+                await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(magazine);
+                break;
         }
 
-        await unitOfWork.GetRepository<MagazineEntity>().InsertAsync(entity);
         await unitOfWork.CommitAsync();
 
         var created = await GetTitleQuery().FirstOrDefaultAsync(t => t.Id == entity.Id)

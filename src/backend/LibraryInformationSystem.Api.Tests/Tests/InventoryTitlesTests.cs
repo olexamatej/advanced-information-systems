@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using LibraryInformationSystem.BL.Models.Title;
 using LibraryInformationSystem.DAL.Seeds;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
@@ -30,13 +31,14 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     }
 
     [Fact]
-    public async Task CreateBook_WithoutAuth_Returns401()
+    public async Task Create_WithoutAuth_Returns401()
     {
         var client = factory.CreateAnonymousClient();
 
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var res = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Anon Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,
@@ -48,13 +50,14 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     }
 
     [Fact]
-    public async Task CreateBook_WithCustomer_Returns403()
+    public async Task Create_WithCustomer_Returns403()
     {
         var client = await factory.LoginAsCustomerAsync();
 
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var res = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Forbidden Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 200,
@@ -157,9 +160,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var res = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "New Test Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 300,
@@ -177,9 +181,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Verify Book Title",
+            Type = "Book",
             Genre = 3,
             PublicationDate = new DateTime(2021, 6, 15, 0, 0, 0, DateTimeKind.Utc),
             Pages = 450,
@@ -232,15 +237,17 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new TitleCreateModel
         {
             TitleName = "List Appearance Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 3, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 200,
             Isbn = "978-0-00-000010-0",
-            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+            AuthorIds = [TestingSeeds.AuthorOrwellId],
         });
+        var response = await createRes.Content.ReadAsStringAsync();
         createRes.EnsureSuccessStatusCode();
         var id = JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
             .RootElement.GetProperty("id").GetGuid();
@@ -258,9 +265,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
+        var res = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "New Test Magazine",
+            Type = "Magazine",
             Genre = 2,
             PublicationDate = new DateTime(2024, 2, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 80,
@@ -278,9 +286,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Verified Magazine",
+            Type = "Magazine",
             Genre = 2,
             PublicationDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,
@@ -305,9 +314,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Original Title",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 200,
@@ -340,9 +350,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "First Name",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2019, 3, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,
@@ -378,9 +389,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Multi-Author Test",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2018, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 150,
@@ -412,9 +424,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Page Count Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,
@@ -485,9 +498,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Delete Me Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,
@@ -508,9 +522,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Gone Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 50,
@@ -532,9 +547,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Catalog Gone Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 50,
@@ -580,42 +596,6 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
         var res = await client.DeleteAsync($"/api/inventory/titles/{TestingSeeds.BookNineteenEightyFourId}");
 
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
-    }
-
-    [Fact]
-    public async Task CreateMagazine_WithoutAuth_Returns401()
-    {
-        var client = factory.CreateAnonymousClient();
-
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
-        {
-            TitleName = "Anon Magazine",
-            Genre = 2,
-            PublicationDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            Pages = 80,
-            Issn = "0000-0001",
-            AuthorIds = new[] { TestingSeeds.AuthorMartinId },
-        });
-
-        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
-    }
-
-    [Fact]
-    public async Task CreateMagazine_WithCustomer_Returns403()
-    {
-        var client = await factory.LoginAsCustomerAsync();
-
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/magazines", new
-        {
-            TitleName = "Customer Magazine",
-            Genre = 2,
-            PublicationDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            Pages = 80,
-            Issn = "0000-0002",
-            AuthorIds = new[] { TestingSeeds.AuthorMartinId },
-        });
-
-        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
 
     [Fact]
@@ -708,13 +688,14 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     }
 
     [Fact]
-    public async Task CreateBook_WithNonExistentAuthorId_ReturnsNonSuccess()
+    public async Task Create_WithNonExistentAuthorId_ReturnsNonSuccess()
     {
         var client = await factory.LoginAsEmployeeAsync();
 
-        var res = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var res = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Orphan Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,

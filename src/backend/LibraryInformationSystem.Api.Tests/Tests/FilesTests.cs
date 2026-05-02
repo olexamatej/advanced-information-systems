@@ -3,6 +3,7 @@ using System.Text.Json;
 using LibraryInformationSystem.Api.Services;
 using LibraryInformationSystem.DAL;
 using LibraryInformationSystem.DAL.Entities;
+using LibraryInformationSystem.DAL.Options;
 using LibraryInformationSystem.DAL.Seeds;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -300,7 +301,8 @@ public class FilesTests(LibraryApiFactory factory)
 
         var cleanup = new OrphanedFileCleanupService(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>());
+            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>(),
+            factory.Services.GetRequiredService<MinioOptions>());
 
         await cleanup.RunCleanupAsync();
 
@@ -328,7 +330,8 @@ public class FilesTests(LibraryApiFactory factory)
 
         var cleanup = new OrphanedFileCleanupService(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>());
+            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>(),
+            factory.Services.GetRequiredService<MinioOptions>());
 
         await cleanup.RunCleanupAsync();
 
@@ -358,7 +361,8 @@ public class FilesTests(LibraryApiFactory factory)
 
         var cleanup = new OrphanedFileCleanupService(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
-            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>());
+            factory.Services.GetRequiredService<ILogger<OrphanedFileCleanupService>>(),
+            factory.Services.GetRequiredService<MinioOptions>());
 
         await cleanup.RunCleanupAsync();
 

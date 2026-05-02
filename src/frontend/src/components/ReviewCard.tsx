@@ -1,7 +1,15 @@
 "use client";
 
-import { Review } from "@/lib/mockData";
 import StarRating from "./StarRating";
+
+interface Review {
+  id: string | number;
+  userName: string;
+  userSurname: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
 
 interface ReviewCardProps {
   review: Review;

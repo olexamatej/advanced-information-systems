@@ -3,8 +3,10 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { apiGet, apiPost } from "@/lib/api/fetch";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   Calendar,
   FileText,
@@ -16,7 +18,8 @@ import {
   Bookmark,
   ChevronRight,
 } from "lucide-react";
-import { getGenreStyle, svgPatterns } from "@/lib/theme";
+import { getGenreStyle } from "@/lib/theme";
+import { svgPatterns } from "@/lib/theme";
 import GenreBadge from "@/components/ui/GenreBadge";
 import TypeBadge from "@/components/ui/TypeBadge";
 import AvailabilityBadge from "@/components/ui/AvailabilityBadge";
@@ -24,10 +27,7 @@ import AvailabilityBar from "@/components/ui/AvailabilityBar";
 import InfoCard from "@/components/ui/InfoCard";
 import HeroBackground from "@/components/ui/HeroBackground";
 import ActionButton from "@/components/ui/ActionButton";
-import { api, ApiError } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
-import type { TitleDetail, TitleAvailability, ReservationList } from "@/lib/api/types";
-import { useAuth } from "@/lib/auth/AuthContext";
+import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 
 // Back Navigation Component
 function BackNav() {
@@ -53,18 +53,31 @@ function BackNav() {
 }
 
 // Cover Image Component
-function CoverImage({ title }: { title: TitleDetail }) {
-  const genreStyle = getGenreStyle(title.genre);
-  const isBook = title.type === "Book";
-  const type = isBook ? "book" : "magazine";
+function CoverImage({
+  title,
+  genre,
+  type,
+  coverImage,
+}: {
+  title: string;
+  genre: string;
+  type: "book" | "magazine";
+  coverImage?: string | null;
+}) {
+  const genreStyle = getGenreStyle(genre as any);
 
   return (
     <div className="relative">
       <div
         className={`absolute -inset-4 bg-gradient-to-br ${genreStyle.gradient} rounded-[3rem] opacity-20 blur-2xl`}
       />
-      <div
-        className={`relative aspect-[3/4] rounded-[2rem] overflow-hidden bg-gradient-to-br ${genreStyle.gradient} shadow-2xl`}
+      <TitleCoverArtwork
+        title={title}
+        type={type}
+        genre={genre}
+        coverImage={coverImage}
+        className="relative aspect-[3/4] rounded-[2rem] overflow-hidden shadow-2xl"
+        fallbackContentClassName="text-7xl lg:text-8xl mb-4 opacity-40"
       >
         <div
           className="absolute inset-0 opacity-10"
@@ -76,16 +89,13 @@ function CoverImage({ title }: { title: TitleDetail }) {
         </div>
 
         <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-white">
-          <div className="text-7xl lg:text-8xl mb-4 opacity-40">
-            {isBook ? "📚" : "📰"}
-          </div>
           <h2 className="font-[family-name:var(--font-heading)] text-xl lg:text-2xl font-semibold leading-tight">
-            {title.titleName}
+            {title}
           </h2>
         </div>
 
         <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/30 to-transparent" />
-      </div>
+      </TitleCoverArtwork>
     </div>
   );
 }
@@ -93,214 +103,202 @@ function CoverImage({ title }: { title: TitleDetail }) {
 // Reservation Panel Component
 function ReservationPanel({
   titleId,
-  isAvailable,
-  availableCopies,
-  totalCopies,
+  availability,
+  onReservationChange,
 }: {
   titleId: string;
-  isAvailable: boolean;
-  availableCopies: number;
-  totalCopies: number;
+  availability: {
+    availableCopies: number;
+    totalCopies: number;
+  } | null;
+  onReservationChange: () => Promise<void>;
 }) {
-  const { user } = useAuth();
-  const [existingReservation, setExistingReservation] = useState<ReservationList | null>(null);
+  const [reservation, setReservation] = useState<{
+    id: string;
+    queuePosition: number;
+    expiryDays?: number;
+  } | null>(null);
   const [isReserving, setIsReserving] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Check reservation status
+  const loadReservation = async () => {
+    try {
+      const data = await apiGet<any[]>(
+        "/api/account/reservations?state=Active"
+      );
+      const items = Array.isArray(data) ? data : [];
+      const existing = items.find((r: any) => r.titleId === titleId);
+      if (existing) {
+        setReservation({
+          id: existing.id,
+          queuePosition: existing.queuePosition ?? 0,
+        });
+      } else {
+        setReservation(null);
+      }
+    } catch {
+      // silently ignore reservation load errors
+    }
+  };
+
   useEffect(() => {
-    if (!user) return;
-    api
-      .get<ReservationList[]>(apiEndpoints.account.reservations({ state: "Active" }))
-      .then((reservations) => {
-        const match = reservations.find((r) => r.titleId === titleId);
-        setExistingReservation(match ?? null);
-      })
-      .catch(() => {});
-  }, [titleId, user]);
+    loadReservation();
+  }, [titleId]);
 
   const handleReserve = async () => {
     setIsReserving(true);
     setError(null);
     try {
-      const newReservation = await api.post<ReservationList>(
-        apiEndpoints.reservations.create,
-        { titleId }
-      );
-      setExistingReservation(newReservation);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.errors[0] ?? "Failed to create reservation.");
-      } else {
-        setError("An unexpected error occurred.");
-      }
+      const newReservation = await apiPost<any>("/api/reservations", {
+        titleId,
+      });
+      setReservation({
+        id: newReservation.id,
+        queuePosition: newReservation.queuePosition ?? 0,
+      });
+      await onReservationChange();
+    } catch (e: any) {
+      setError(e.message || "Failed to create reservation");
     } finally {
       setIsReserving(false);
     }
   };
 
   const handleCancel = async () => {
-    if (!existingReservation) return;
+    if (!reservation?.id) return;
     try {
-      await api.post(apiEndpoints.reservations.cancel(existingReservation.id));
-      setExistingReservation(null);
+      await apiPost(`/api/reservations/${reservation.id}/cancel`);
+      setReservation(null);
       setShowCancelConfirm(false);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.errors[0] ?? "Failed to cancel reservation.");
-      } else {
-        setError("An unexpected error occurred.");
-      }
+      await onReservationChange();
+    } catch (e: any) {
+      setError(e.message || "Failed to cancel reservation");
     }
   };
 
-  if (!user) {
+  const isAvailable = (availability?.availableCopies ?? 0) > 0;
+  const availableCopies = availability?.availableCopies ?? 0;
+  const totalCopies = availability?.totalCopies ?? 0;
+
+  if (!reservation) {
     return (
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-        <div>
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+          <div>
           <div className="flex items-center gap-2 mb-2">
             {isAvailable ? (
               <>
-                <CheckCircle className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-                <span className="text-[#8C9A84] font-medium">Available Now</span>
+                <CheckCircle
+                  className="w-5 h-5 text-[#8C9A84]"
+                  strokeWidth={1.5}
+                />
+                <span className="text-[#8C9A84] font-medium">Available For Reservation</span>
               </>
             ) : (
               <>
                 <Clock className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
-                <span className="text-[#C27B66] font-medium">All Copies Borrowed</span>
+                <span className="text-[#C27B66] font-medium">
+                  No Copies Available Right Now
+                </span>
               </>
             )}
           </div>
           <p className="text-white/50 text-sm">
             {isAvailable
-              ? `${availableCopies} of ${totalCopies} copies available`
-              : "Sign in to join the queue"}
+              ? `${availableCopies} of ${totalCopies} copies are currently free for reservation`
+              : `Reservations open only while at least one copy is free and not already reserved`}
           </p>
-        </div>
-        <Link
-          href="/login"
-          className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white/10 border border-white/20 text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-white/20 transition-all duration-300 min-w-[200px]"
-        >
-          Sign In to Reserve
-        </Link>
-      </div>
-    );
-  }
-
-  if (existingReservation) {
-    const expiryDays = existingReservation.expiryDate
-      ? Math.ceil(
-          (new Date(existingReservation.expiryDate).getTime() - Date.now()) / 86400000
-        )
-      : null;
-
-    return (
-      <div className="flex flex-col gap-4">
-        {error && (
-          <div className="px-4 py-3 rounded-xl bg-[#C27B66]/10 text-[#C27B66] text-sm">
-            {error}
-          </div>
-        )}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#8C9A84]/20 flex items-center justify-center flex-shrink-0">
-              <Bookmark className="w-6 h-6 text-[#8C9A84]" strokeWidth={1.5} />
-            </div>
-            <div>
-              <span className="text-[#8C9A84] font-medium flex items-center gap-2">
-                <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
-                Reserved
-              </span>
-              <p className="text-white/50 text-sm mt-1">
-                {expiryDays !== null && expiryDays > 0 ? (
-                  <>
-                    Expires in{" "}
-                    <strong className="text-white/70">{expiryDays} days</strong>
-                  </>
-                ) : expiryDays === 0 ? (
-                  <span className="text-[#C27B66]">Expires today</span>
-                ) : (
-                  "Reservation active"
-                )}
-              </p>
-            </div>
+          {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
           </div>
 
-          {!showCancelConfirm ? (
-            <ActionButton
-              onClick={() => setShowCancelConfirm(true)}
-              variant="outline"
-              size="md"
-            >
-              Cancel Reservation
-            </ActionButton>
-          ) : (
-            <div className="flex items-center gap-3">
-              <ActionButton onClick={handleCancel} variant="danger" size="md">
-                Confirm
-              </ActionButton>
-              <ActionButton
-                onClick={() => setShowCancelConfirm(false)}
-                variant="outline"
-                size="md"
-              >
-                Keep
-              </ActionButton>
-            </div>
-          )}
+          <ActionButton
+            onClick={handleReserve}
+            disabled={isReserving || !isAvailable}
+            loading={isReserving}
+            variant={isAvailable ? "secondary" : "outline"}
+            size="lg"
+            className="min-w-[200px]"
+          >
+            Place Reservation
+          </ActionButton>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {error && (
-        <div className="px-4 py-3 rounded-xl bg-[#C27B66]/10 text-[#C27B66] text-sm">
-          {error}
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+      <div className="flex items-start gap-4">
+        <div className="w-12 h-12 rounded-full bg-[#8C9A84]/20 flex items-center justify-center flex-shrink-0">
+          <Bookmark
+            className="w-6 h-6 text-[#8C9A84]"
+            strokeWidth={1.5}
+          />
         </div>
-      )}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            {isAvailable ? (
+          <span className="text-[#8C9A84] font-medium flex items-center gap-2">
+            <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
+            Reservation Active
+          </span>
+          <p className="text-white/50 text-sm mt-1">
+            {reservation.queuePosition > 1 ? (
               <>
-                <CheckCircle className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-                <span className="text-[#8C9A84] font-medium">Available Now</span>
+                Reservation order{" "}
+                <strong className="text-white/70">
+                  #{reservation.queuePosition}
+                </strong>
               </>
             ) : (
-              <>
-                <Clock className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
-                <span className="text-[#C27B66] font-medium">All Copies Borrowed</span>
-              </>
+              <span>Your reservation is active</span>
             )}
-          </div>
-          <p className="text-white/50 text-sm">
-            {isAvailable
-              ? `${availableCopies} of ${totalCopies} copies available`
-              : "Join the queue to be notified"}
           </p>
+          {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
         </div>
-
-        <ActionButton
-          onClick={handleReserve}
-          disabled={isReserving}
-          loading={isReserving}
-          variant={isAvailable ? "secondary" : "danger"}
-          size="lg"
-          className="min-w-[200px]"
-        >
-          {isAvailable ? "Reserve Now" : "Join Queue"}
-        </ActionButton>
       </div>
+
+      {!showCancelConfirm ? (
+        <ActionButton
+          onClick={() => setShowCancelConfirm(true)}
+          variant="outline"
+          size="md"
+        >
+          Cancel Reservation
+        </ActionButton>
+      ) : (
+        <div className="flex items-center gap-3">
+          <ActionButton onClick={handleCancel} variant="danger" size="md">
+            Confirm
+          </ActionButton>
+          <ActionButton
+            onClick={() => setShowCancelConfirm(false)}
+            variant="outline"
+            size="md"
+          >
+            Keep
+          </ActionButton>
+        </div>
+      )}
     </div>
   );
 }
 
 // Metadata Section
-function MetadataSection({ title }: { title: TitleDetail }) {
-  const isBook = title.type === "Book";
-  const identifier = isBook ? (title.isbn ?? "N/A") : (title.issn ?? "N/A");
+function MetadataSection({
+  title,
+}: {
+  title: {
+    type: "book" | "magazine";
+    isbn?: string;
+    issn?: string;
+    pages: number;
+    publicationDate: string;
+  } | null;
+}) {
+  if (!title) return null;
+  const isBook = title.type === "book";
+  const identifier = isBook ? title.isbn ?? "N/A" : title.issn ?? "N/A";
 
   return (
     <section>
@@ -337,7 +335,7 @@ function AvailabilitySection({
   totalCopies: number;
   genre: string;
 }) {
-  const genreStyle = getGenreStyle(genre);
+  const genreStyle = getGenreStyle(genre as any);
   const percentage =
     totalCopies > 0 ? Math.round((availableCopies / totalCopies) * 100) : 0;
 
@@ -374,8 +372,7 @@ function AvailabilitySection({
       {!isAvailable && (
         <p className="mt-4 text-sm text-[#A89F91] flex items-center gap-2">
           <Clock className="w-4 h-4" strokeWidth={1.5} />
-          All copies are currently borrowed. Join the queue to be notified when
-          one becomes available.
+          No copy is currently free for a new reservation.
         </p>
       )}
     </section>
@@ -395,7 +392,10 @@ function Sidebar({ genre }: { genre: string }) {
             href="/catalog"
             className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#F9F8F4] text-[#2D3A31] hover:bg-[#E6E2DA] transition-colors duration-300 group"
           >
-            <ArrowLeft className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
+            <ArrowLeft
+              className="w-5 h-5 text-[#8C9A84]"
+              strokeWidth={1.5}
+            />
             <span className="text-sm font-medium">Browse Collection</span>
             <ChevronRight
               className="w-4 h-4 ml-auto text-[#A89F91] transition-transform duration-300 group-hover:translate-x-1"
@@ -419,15 +419,15 @@ function Sidebar({ genre }: { genre: string }) {
 
       <div className="bg-gradient-to-br from-[#2D3A31] to-[#1A251E] rounded-3xl p-6 text-white">
         <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold mb-3">
-          About {genre}
+          About {genre || "this"}
         </h3>
         <p className="text-white/60 text-sm leading-relaxed">
-          Explore more works in the {genre.toLowerCase()} genre. Our collection
+          Explore more works in the {(genre || "this").toLowerCase()} genre. Our collection
           features carefully curated titles that represent the finest in this
           category.
         </p>
         <Link
-          href={`/catalog?genre=${encodeURIComponent(genre)}`}
+          href={genre ? `/catalog?genre=${encodeURIComponent(genre)}` : "/catalog"}
           className="inline-flex items-center gap-2 mt-4 text-[#8C9A84] text-sm font-medium hover:text-white transition-colors duration-300 group"
         >
           View similar works
@@ -472,47 +472,62 @@ export default function BookDetailPage() {
   const params = useParams();
   const titleId = params.id as string;
 
-  const [title, setTitle] = useState<TitleDetail | null>(null);
-  const [availability, setAvailability] = useState<TitleAvailability | null>(null);
+  const [title, setTitle] = useState<any>(null);
+  const [availability, setAvailability] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [titleData, availData] = await Promise.all([
-          api.get<TitleDetail>(apiEndpoints.catalog.title(titleId)),
-          api.get<TitleAvailability>(apiEndpoints.catalog.titleAvailability(titleId)),
-        ]);
-        setTitle(titleData);
-        setAvailability(availData);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          setNotFound(true);
-        }
-      } finally {
+  const loadTitleDetail = async (showLoader = false) => {
+    if (!titleId) {
+      return;
+    }
+
+    if (showLoader) {
+      setLoading(true);
+    }
+
+    setError(null);
+
+    try {
+      const [titleData, availabilityData] = await Promise.all([
+        apiGet<any>(`/api/catalog/titles/${titleId}`),
+        apiGet<any>(`/api/catalog/titles/${titleId}/availability`),
+      ]);
+
+      setTitle({
+        ...titleData,
+        title: titleData.titleName,
+        type: (titleData.type || "").toLowerCase() as "book" | "magazine",
+      });
+      setAvailability(availabilityData);
+    } catch {
+      setError("Failed to load title details");
+    } finally {
+      if (showLoader) {
         setLoading(false);
       }
-    };
-    fetchData();
+    }
+  };
+
+  useEffect(() => {
+    void loadTitleDetail(true);
   }, [titleId]);
 
   if (loading) {
     return (
       <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
-        <p className="text-[#A89F91]">Loading…</p>
+        <div className="w-10 h-10 border-4 border-[#E6E2DA] border-t-[#8C9A84] rounded-full animate-spin" />
       </main>
     );
   }
 
-  if (notFound || !title) {
+  if (error || !title) {
     return <NotFound />;
   }
 
-  const authorNames = title.authors.map((a) => `${a.name} ${a.surname}`).join(", ");
-  const availableCopies = availability?.availableCopies ?? title.availableCopies;
-  const totalCopies = availability?.totalCopies ?? title.totalCopies;
-  const isAvailable = availableCopies > 0;
+  const authorNames = title.authors
+    .map((a: any) => `${a.name} ${a.surname}`)
+    .join(", ");
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
@@ -525,16 +540,21 @@ export default function BookDetailPage() {
         <div className="relative max-w-7xl mx-auto px-6 py-16 lg:py-24">
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
             <div className="lg:col-span-4">
-              <CoverImage title={title} />
+              <CoverImage
+                title={title.title}
+                genre={title.genre}
+                type={title.type}
+                coverImage={title.coverImage}
+              />
             </div>
 
             <div className="lg:col-span-8">
               <div className="flex flex-wrap items-center gap-3 mb-6">
-                <GenreBadge genre={title.genre} />
+                <GenreBadge genre={title.genre as any} />
               </div>
 
               <h1 className="font-[family-name:var(--font-heading)] text-3xl md:text-4xl lg:text-5xl text-white mb-4 leading-tight">
-                {title.titleName}
+                {title.title}
               </h1>
 
               <div className="flex items-center gap-2 text-white/70 mb-8">
@@ -542,18 +562,15 @@ export default function BookDetailPage() {
                 <span className="text-lg">{authorNames}</span>
               </div>
 
-              {title.description && (
-                <p className="text-white/60 text-lg leading-relaxed mb-10 max-w-2xl">
-                  {title.description}
-                </p>
-              )}
+              <p className="text-white/60 text-lg leading-relaxed mb-10 max-w-2xl">
+                {title.description}
+              </p>
 
               <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-6 lg:p-8">
                 <ReservationPanel
                   titleId={titleId}
-                  isAvailable={isAvailable}
-                  availableCopies={availableCopies}
-                  totalCopies={totalCopies}
+                  availability={availability}
+                  onReservationChange={() => loadTitleDetail(false)}
                 />
               </div>
             </div>
@@ -567,9 +584,9 @@ export default function BookDetailPage() {
           <div className="lg:col-span-2 space-y-12">
             <MetadataSection title={title} />
             <AvailabilitySection
-              isAvailable={isAvailable}
-              availableCopies={availableCopies}
-              totalCopies={totalCopies}
+              isAvailable={(availability?.availableCopies ?? 0) > 0}
+              availableCopies={availability?.availableCopies ?? 0}
+              totalCopies={availability?.totalCopies ?? 0}
               genre={title.genre}
             />
           </div>

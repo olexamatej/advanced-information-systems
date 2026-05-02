@@ -8,7 +8,7 @@ interface GenreBadgeProps {
 }
 
 export default function GenreBadge({ genre, className = "" }: GenreBadgeProps) {
-  const style = getGenreStyle(genre);
+  const style = getGenreStyle(genre as any);
 
   return (
     <span

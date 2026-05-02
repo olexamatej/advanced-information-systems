@@ -58,6 +58,11 @@ public class TestingSeeds : IDataSeeder
 
     public async Task SeedAsync(LibraryDbContext context)
     {
+        if (await context.Titles.AnyAsync())
+        {
+            return;
+        }
+
         var hasher = new PasswordHasher<UserEntity>();
 
         // Roles

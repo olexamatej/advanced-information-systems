@@ -1,6 +1,10 @@
-import type { UserList } from "@/lib/api/types";
-
-export interface UserWithStats extends UserList {
+export interface UserWithStats {
+  id: string;
+  name: string;
+  surname: string;
+  email: string;
+  userBanned: boolean;
+  roles: string[];
   activeBorrows: number;
   totalBorrows: number;
   totalFines: number;

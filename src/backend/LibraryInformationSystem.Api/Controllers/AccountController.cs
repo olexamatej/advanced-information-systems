@@ -41,7 +41,30 @@ public class AccountController(
 
     [HttpGet("borrows")]
     public async Task<IActionResult> Borrows([FromQuery] BorrowState? state)
-        => Ok(await borrowFacade.GetAllAsync(userId: CurrentUserId, state: state));
+    {
+        var borrows = (await borrowFacade.GetAllAsync(userId: CurrentUserId, state: state)).ToList();
+
+        var items = await Task.WhenAll(borrows.Select(async borrow =>
+        {
+            var detail = await borrowFacade.GetByIdAsync(borrow.Id);
+
+            return new
+            {
+                borrow.Id,
+                borrow.UserId,
+                borrow.PhysicalCopyId,
+                borrow.IssuedByEmployeeId,
+                borrow.ReceivedByEmployeeId,
+                borrow.BorrowTimeStamp,
+                borrow.DueDate,
+                borrow.BorrowState,
+                borrow.ReturnState,
+                TitleName = detail?.PhysicalCopy?.TitleName,
+            };
+        }));
+
+        return Ok(items);
+    }
 
     [HttpGet("reservations")]
     public async Task<IActionResult> Reservations([FromQuery] ReservationState? state)

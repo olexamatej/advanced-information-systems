@@ -1,28 +1,95 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   BookOpen,
-  Calendar,
-  Clock,
-  AlertCircle,
   Bookmark,
-  ChevronRight,
+  Calendar,
+  Clock3,
   DollarSign,
   Library,
+  AlertCircle,
+  Loader2,
   CheckCircle,
+  X,
 } from "lucide-react";
 import HeroBackground from "@/components/ui/HeroBackground";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import StatusBadge from "@/components/ui/StatusBadge";
-import ActionButton from "@/components/ui/ActionButton";
-import { api } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
-import type { AccountSummary, BorrowList, ReservationList, FineList } from "@/lib/api/types";
-import { useAuth } from "@/lib/auth/AuthContext";
+import { apiGet, apiPost } from "@/lib/api/fetch";
+
+interface UserDetail {
+  id: string;
+  name: string;
+  surname: string;
+  email: string;
+  userBanned: boolean;
+  roles: string[];
+}
+
+interface AccountSummary {
+  user: UserDetail;
+  activeBorrowCount: number;
+  activeReservationCount: number;
+  unpaidFineAmount: number;
+}
+
+
+
+interface BorrowWithDetailsDto {
+  id: string;
+  borrowTimeStamp: string;
+  borrowState: string;
+  returnState: string;
+  dueDate: string;
+  physicalCopyId: string;
+  userId: string;
+  titleName?: string;
+}
+
+interface ReservationDto {
+  id: string;
+  reservationTimeStamp: string;
+  state: string;
+  titleId: string;
+  userId: string;
+  queuePosition: number;
+  titleName?: string;
+}
+
+interface FineDto {
+  id: string;
+  amount: number;
+  paid: boolean;
+  payDate: string | null;
+  fineType: string;
+  description: string | null;
+  userId: string;
+  borrowId: string;
+}
+
+function getBorrowTimingInfo(borrow: BorrowWithDetailsDto) {
+  const dueDate = new Date(borrow.dueDate);
+  const now = new Date();
+  const diffMs = dueDate.getTime() - now.getTime();
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const isOverdue = diffMs < 0;
+
+  if (isOverdue) {
+    const overdueDays = Math.max(1, Math.ceil(Math.abs(diffMs) / msPerDay));
+    return {
+      isOverdue: true,
+      label: `${overdueDays} overdue day${overdueDays === 1 ? "" : "s"}`,
+    };
+  }
+
+  const remainingDays = Math.max(0, Math.ceil(diffMs / msPerDay));
+  return {
+    isOverdue: false,
+    label: `${remainingDays} day${remainingDays === 1 ? "" : "s"} remaining`,
+  };
+}
 
 function HeroStats({
   reservations,
@@ -61,7 +128,7 @@ function HeroStats({
               {borrowed}
             </p>
             <p className="text-xs text-white/50 tracking-wider uppercase">
-              Borrowed
+              Checked Out
             </p>
           </div>
         </div>
@@ -88,241 +155,215 @@ function HeroStats({
   );
 }
 
-function ReservationCard({
-  reservation,
-  onCancel,
-  isCancelling,
-}: {
-  reservation: ReservationList;
-  onCancel: (id: string) => void;
-  isCancelling: boolean;
-}) {
-  const expiryDays =
-    reservation.expiryDate !== null
-      ? Math.ceil((new Date(reservation.expiryDate).getTime() - Date.now()) / 86400000)
-      : undefined;
-
-  return (
-    <div className="group bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-300">
-      <div className="flex">
-        <Link
-          href={`/catalog/${reservation.titleId}`}
-          className="w-24 sm:w-32 flex-shrink-0 bg-gradient-to-br from-[#8C9A84] to-[#2D3A31] flex items-center justify-center transition-transform duration-300 group-hover:scale-105"
-        >
-          <span className="text-4xl opacity-50">📚</span>
-        </Link>
-
-        <div className="flex-1 p-4 sm:p-5 min-w-0">
-          <div className="mb-2">
-            <StatusBadge
-              state={reservation.state}
-              type="reservation"
-              daysRemaining={expiryDays}
-            />
-          </div>
-
-          <Link href={`/catalog/${reservation.titleId}`}>
-            <h3 className="font-[family-name:var(--font-heading)] font-semibold text-[#2D3A31] line-clamp-1 mb-1 hover:text-[#8C9A84] transition-colors duration-300">
-              {reservation.titleName ?? "Unknown Title"}
-            </h3>
-          </Link>
-
-          <div className="flex items-center gap-4 text-xs text-[#A89F91] mt-2">
-            {expiryDays !== undefined && expiryDays > 0 ? (
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Expires in {expiryDays} days
-              </span>
-            ) : expiryDays === 0 ? (
-              <span className="flex items-center gap-1.5 text-[#C27B66]">
-                <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Expires today
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
-                {new Date(reservation.reservationTimeStamp).toLocaleDateString()}
-              </span>
-            )}
-          </div>
-
-          <button
-            onClick={() => onCancel(reservation.id)}
-            disabled={isCancelling}
-            className="mt-4 w-full py-2 rounded-full border border-[#E6E2DA] text-[#A89F91] text-xs font-medium hover:border-[#C27B66] hover:text-[#C27B66] transition-colors duration-300 disabled:opacity-50"
-          >
-            {isCancelling ? "Cancelling…" : "Cancel Reservation"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function BorrowCard({ borrow }: { borrow: BorrowList }) {
-  const isOverdue =
-    borrow.borrowState === "Overdue" || new Date(borrow.dueDate) < new Date();
-  const daysRemaining = Math.ceil(
-    (new Date(borrow.dueDate).getTime() - Date.now()) / 86400000
-  );
-
-  return (
-    <div
-      className={`bg-white rounded-3xl border overflow-hidden transition-all duration-300 hover:shadow-lg ${
-        isOverdue ? "border-[#C27B66]" : "border-[#E6E2DA]"
-      }`}
-    >
-      <div className="flex">
-        <div className="w-24 sm:w-32 flex-shrink-0 bg-gradient-to-br from-[#8C9A84] to-[#2D3A31] flex items-center justify-center">
-          <span className="text-4xl opacity-50">📚</span>
-        </div>
-
-        <div className="flex-1 p-4 sm:p-5 min-w-0">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2">
-                <StatusBadge
-                  state={borrow.borrowState}
-                  type="borrow"
-                  daysRemaining={daysRemaining}
-                />
-              </div>
-
-              <p className="text-xs text-[#A89F91] mb-1 font-mono truncate">
-                Copy {borrow.physicalCopyId.slice(0, 8)}…
-              </p>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs text-[#A89F91] mt-2">
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Borrowed {new Date(borrow.borrowTimeStamp).toLocaleDateString()}
-                </span>
-                <span
-                  className={`flex items-center gap-1.5 ${
-                    isOverdue ? "text-[#C27B66] font-medium" : ""
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  {isOverdue
-                    ? `${Math.abs(daysRemaining)} days overdue`
-                    : `Due ${new Date(borrow.dueDate).toLocaleDateString()}`}
-                </span>
-              </div>
-            </div>
-
-            <div className="hidden sm:flex flex-col items-center justify-center">
-              <div
-                className={`w-16 h-16 rounded-full border-2 flex items-center justify-center ${
-                  isOverdue
-                    ? "border-[#C27B66]"
-                    : daysRemaining <= 3
-                    ? "border-[#C27B66]/50"
-                    : "border-[#8C9A84]/50"
-                }`}
-              >
-                <span
-                  className={`text-lg font-bold ${
-                    isOverdue ? "text-[#C27B66]" : "text-[#2D3A31]"
-                  }`}
-                >
-                  {Math.abs(daysRemaining)}
-                </span>
-              </div>
-              <span className="text-xs text-[#A89F91] mt-1">days</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function AccountPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
-
   const [summary, setSummary] = useState<AccountSummary | null>(null);
-  const [borrows, setBorrows] = useState<BorrowList[]>([]);
-  const [reservations, setReservations] = useState<ReservationList[]>([]);
-  const [fines, setFines] = useState<FineList[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [payingFines, setPayingFines] = useState(false);
+  const [borrows, setBorrows] = useState<BorrowWithDetailsDto[]>([]);
+  const [reservations, setReservations] = useState<ReservationDto[]>([]);
+  const [fines, setFines] = useState<FineDto[]>([]);
 
-  const loadData = useCallback(async () => {
-    setDataLoading(true);
-    try {
-      const [summaryData, borrowsData, reservationsData, finesData] = await Promise.all([
-        api.get<AccountSummary>(apiEndpoints.account.summary),
-        api.get<BorrowList[]>(apiEndpoints.account.borrows({ state: "Active" })),
-        api.get<ReservationList[]>(apiEndpoints.account.reservations({ state: "Active" })),
-        api.get<FineList[]>(apiEndpoints.account.fines({ paid: false })),
-      ]);
-      setSummary(summaryData);
-      setBorrows(borrowsData);
-      setReservations(reservationsData);
-      setFines(finesData);
-    } catch {
-      // data fetch failures are non-fatal; sections will show empty state
-    } finally {
-      setDataLoading(false);
-    }
+  const [loadingSummary, setLoadingSummary] = useState(true);
+  const [loadingBorrows, setLoadingBorrows] = useState(true);
+  const [loadingReservations, setLoadingReservations] = useState(true);
+  const [loadingFines, setLoadingFines] = useState(true);
+
+  const [errorSummary, setErrorSummary] = useState<string | null>(null);
+  const [errorBorrows, setErrorBorrows] = useState<string | null>(null);
+  const [errorReservations, setErrorReservations] = useState<string | null>(null);
+  const [errorFines, setErrorFines] = useState<string | null>(null);
+
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [payingAll, setPayingAll] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const s = await apiGet<AccountSummary>("/api/account/summary");
+        setSummary(s);
+      } catch (err: any) {
+        if (err.status === 401) {
+          setErrorSummary("UNAUTHORIZED");
+        } else {
+          setErrorSummary(err.message || "Failed to load account data.");
+        }
+      } finally {
+        setLoadingSummary(false);
+      }
+
+      apiGet<BorrowWithDetailsDto[]>(
+        "/api/account/borrows?state=ACTIVE&page=0&pageSize=50"
+      )
+        .then((data) => setBorrows(Array.isArray(data) ? data : []))
+        .catch((err) => setErrorBorrows(err.message || "Failed to load borrows."))
+        .finally(() => setLoadingBorrows(false));
+
+      apiGet<ReservationDto[]>(
+        "/api/account/reservations?state=ACTIVE&page=0&pageSize=50"
+      )
+        .then((data) => setReservations(Array.isArray(data) ? data : []))
+        .catch((err) =>
+          setErrorReservations(err.message || "Failed to load reservations.")
+        )
+        .finally(() => setLoadingReservations(false));
+
+      apiGet<FineDto[]>(
+        "/api/account/fines?paid=false&page=0&pageSize=50"
+      )
+        .then((data) => setFines(Array.isArray(data) ? data : []))
+        .catch((err) => setErrorFines(err.message || "Failed to load fines."))
+        .finally(() => setLoadingFines(false));
+    })();
   }, []);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/login");
-    }
-  }, [authLoading, user, router]);
-
-  useEffect(() => {
-    if (user) {
-      loadData();
-    }
-  }, [user, loadData]);
-
-  const handleCancelReservation = async (reservationId: string) => {
-    setCancellingId(reservationId);
+  const handleCancel = async (id: string) => {
+    setCancelingId(id);
+    setErrorReservations(null);
     try {
-      await api.post(apiEndpoints.reservations.cancel(reservationId));
-      setReservations((prev) => prev.filter((r) => r.id !== reservationId));
-    } catch {
-      // silently fail; reservation stays in list
+      await apiPost(`/api/reservations/${id}/cancel`);
+      setReservations((prev) => prev.filter((r) => r.id !== id));
+      setSummary((prev) =>
+        prev
+          ? { ...prev, activeReservationCount: prev.activeReservationCount - 1 }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorReservations(err.message || "Failed to cancel reservation.");
     } finally {
-      setCancellingId(null);
+      setCancelingId(null);
     }
   };
 
-  const handlePayFines = async () => {
-    setPayingFines(true);
+  const handlePayFine = async (id: string) => {
+    setPayingId(id);
+    setErrorFines(null);
     try {
-      await api.post(apiEndpoints.account.payFines);
-      setFines([]);
-      if (summary) setSummary({ ...summary, unpaidFineAmount: 0 });
-    } catch {
-      // silently fail
+      const result = await apiPost<{
+        paidFineIds: string[];
+        totalPaid: number;
+      }>("/api/account/fines/pay", { fineIds: [id] });
+      setFines((prev) =>
+        prev.filter((f) => !result.paidFineIds.includes(f.id))
+      );
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              unpaidFineAmount: Math.max(
+                0,
+                prev.unpaidFineAmount - result.totalPaid
+              ),
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorFines(err.message || "Failed to pay fine.");
     } finally {
-      setPayingFines(false);
+      setPayingId(null);
     }
   };
 
-  if (authLoading || (user && dataLoading)) {
+  const handlePayAll = async () => {
+    setPayingAll(true);
+    setErrorFines(null);
+    try {
+      const result = await apiPost<{
+        paidFineIds: string[];
+        totalPaid: number;
+      }>("/api/account/fines/pay", { fineIds: fines.map((f) => f.id) });
+      setFines((prev) =>
+        prev.filter((f) => !result.paidFineIds.includes(f.id))
+      );
+      setSummary((prev) =>
+        prev
+          ? {
+              ...prev,
+              unpaidFineAmount: Math.max(
+                0,
+                prev.unpaidFineAmount - result.totalPaid
+              ),
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setErrorFines(err.message || "Failed to pay fines.");
+    } finally {
+      setPayingAll(false);
+    }
+  };
+
+  if (loadingSummary) {
     return (
       <main className="min-h-screen bg-[#F9F8F4] flex items-center justify-center">
-        <p className="text-[#A89F91]">Loading…</p>
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+          <p className="text-[#A89F91]">Loading your account...</p>
+        </div>
       </main>
     );
   }
 
-  if (!user) return null;
+  if (errorSummary === "UNAUTHORIZED") {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4]">
+        <div className="max-w-7xl mx-auto px-6 py-24 text-center">
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-[#DCCFC2]/50 flex items-center justify-center">
+            <AlertCircle className="w-8 h-8 text-[#A89F91]" strokeWidth={1.5} />
+          </div>
+          <h1 className="font-[family-name:var(--font-heading)] text-2xl font-semibold text-[#2D3A31] mb-3">
+            Please Sign In
+          </h1>
+          <p className="text-[#A89F91] mb-6">
+            You need to be signed in to view your account.
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
+          >
+            Sign In
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
-  const totalUnpaid = fines.reduce((sum, f) => sum + f.amount, 0);
+  if (errorSummary || !summary) {
+    return (
+      <main className="min-h-screen bg-[#F9F8F4]">
+        <div className="max-w-7xl mx-auto px-6 py-24 text-center">
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-[#C27B66]/10 flex items-center justify-center">
+            <AlertCircle className="w-8 h-8 text-[#C27B66]" strokeWidth={1.5} />
+          </div>
+          <h1 className="font-[family-name:var(--font-heading)] text-2xl font-semibold text-[#2D3A31] mb-3">
+            Something Went Wrong
+          </h1>
+          <p className="text-[#A89F91] mb-6">
+            {errorSummary || "Could not load account data."}
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
+          >
+            Try Again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const user = summary.user;
+  const formatDate = (value: string) =>
+    new Date(value).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
 
   return (
     <main className="min-h-screen bg-[#F9F8F4]">
       {/* Hero */}
       <div className="relative overflow-hidden bg-[#2D3A31]">
         <HeroBackground />
+
         <div className="relative max-w-7xl mx-auto px-6 py-16 lg:py-20">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div>
@@ -333,12 +374,17 @@ export default function AccountPage() {
                 {user.name} {user.surname}
               </h1>
               <p className="text-white/50">{user.email}</p>
+              {user.roles.length > 0 && (
+                <p className="text-white/40 text-sm mt-1">
+                  {user.roles.join(", ")}
+                </p>
+              )}
             </div>
 
             <HeroStats
-              reservations={summary?.activeReservationCount ?? reservations.length}
-              borrowed={summary?.activeBorrowCount ?? borrows.length}
-              fines={summary?.unpaidFineAmount ?? totalUnpaid}
+              reservations={summary.activeReservationCount}
+              borrowed={summary.activeBorrowCount}
+              fines={summary.unpaidFineAmount}
             />
           </div>
         </div>
@@ -349,44 +395,56 @@ export default function AccountPage() {
         <div className="space-y-12">
           {/* Reservations */}
           <section>
-            <SectionHeader
-              title="My Reservations"
-              icon={Bookmark}
-              action={
-                <Link
-                  href="/catalog"
-                  className="text-sm text-[#8C9A84] hover:text-[#2D3A31] font-medium transition-colors duration-300 flex items-center gap-1"
-                >
-                  Browse Collection
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
-                </Link>
-              }
-            />
-
-            {reservations.length === 0 ? (
+            <SectionHeader title="My Reservations" icon={Bookmark} />
+            {errorReservations && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorReservations}
+              </div>
+            )}
+            {loadingReservations ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : reservations.length === 0 ? (
               <EmptyState
                 icon={Bookmark}
                 title="No Active Reservations"
-                description="When you reserve a book or periodical, it will appear here with your expiry information."
+                description="When you reserve a book or periodical, it will appear here with your queue position and expiry information."
                 action={
                   <Link
                     href="/catalog"
                     className="inline-flex items-center gap-2 px-6 py-3 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300"
                   >
                     <Library className="w-4 h-4" strokeWidth={1.5} />
-                    Browse Collection
+                    Browse Collection & Reserve
                   </Link>
                 }
               />
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {reservations.map((reservation) => (
-                  <ReservationCard
-                    key={reservation.id}
-                    reservation={reservation}
-                    onCancel={handleCancelReservation}
-                    isCancelling={cancellingId === reservation.id}
-                  />
+              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
+                {reservations.map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-medium text-[#2D3A31]">
+                        {r.titleName || "Unknown Title"}
+                      </p>
+                      <p className="text-sm text-[#A89F91]">
+                        Queue position: {r.queuePosition}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleCancel(r.id)}
+                      disabled={cancelingId === r.id}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#2D3A31] hover:bg-[#C27B66]/10 hover:text-[#C27B66] hover:border-[#C27B66]/30 transition-all duration-300 disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4" />
+                      {cancelingId === r.id ? "Canceling..." : "Cancel"}
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -394,81 +452,191 @@ export default function AccountPage() {
 
           {/* Borrows */}
           <section>
-            <SectionHeader title="Active Borrows" icon={BookOpen} iconColor="orange" />
-
-            {borrows.length === 0 ? (
+            <SectionHeader title="Checked Out To Me" icon={BookOpen} />
+            {errorBorrows && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorBorrows}
+              </div>
+            )}
+            {loadingBorrows ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : borrows.length === 0 ? (
               <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
-                <p className="text-[#A89F91]">No books currently borrowed.</p>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
+                    <CheckCircle
+                      className="w-5 h-5 text-[#8C9A84]"
+                      strokeWidth={1.5}
+                    />
+                  </div>
+                  <div>
+                    <p className="font-medium text-[#2D3A31]">
+                      No Checked Out Items
+                    </p>
+                    <p className="text-sm text-[#A89F91]">
+                      Your currently borrowed titles will appear here with due dates and return timing.
+                    </p>
+                  </div>
+                </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                {borrows.map((borrow) => (
-                  <BorrowCard key={borrow.id} borrow={borrow} />
-                ))}
+              <div className="space-y-5">
+                {borrows.map((b) => {
+                  const timing = getBorrowTimingInfo(b);
+
+                  return (
+                    <div
+                      key={b.id}
+                      className={`rounded-3xl border p-6 ${
+                        timing.isOverdue
+                          ? "bg-[#FFF7F5] border-[#C27B66]/30"
+                          : "bg-white border-[#E6E2DA]"
+                      }`}
+                    >
+                      <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="font-[family-name:var(--font-heading)] text-xl text-[#2D3A31]">
+                            {b.titleName || "Unknown Title"}
+                          </p>
+                          <span
+                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium capitalize ${
+                              timing.isOverdue
+                                ? "bg-[#C27B66]/10 text-[#C27B66]"
+                                : "bg-[#8C9A84]/10 text-[#8C9A84]"
+                            }`}
+                          >
+                            {timing.isOverdue ? "Overdue" : "On time"}
+                          </span>
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-[#2D3A31]/5 text-[#2D3A31] capitalize">
+                            {b.borrowState.toLowerCase()}
+                          </span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <Calendar className="w-4 h-4" strokeWidth={1.5} />
+                              Borrowed On
+                            </div>
+                            <p className="mt-2 text-sm font-medium text-[#2D3A31]">
+                              {formatDate(b.borrowTimeStamp)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                              Due Back
+                            </div>
+                            <p className="mt-2 text-sm font-medium text-[#2D3A31]">
+                              {formatDate(b.dueDate)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl bg-[#F9F8F4] px-4 py-3 border border-[#E6E2DA]">
+                            <div className="flex items-center gap-2 text-[#A89F91] text-xs tracking-wider uppercase">
+                              <Clock3 className="w-4 h-4" strokeWidth={1.5} />
+                              Return Window
+                            </div>
+                            <p
+                              className={`mt-2 text-sm font-medium ${
+                                timing.isOverdue ? "text-[#C27B66]" : "text-[#2D3A31]"
+                              }`}
+                            >
+                              {timing.label}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
 
           {/* Fines */}
           <section>
-            <SectionHeader title="Outstanding Fines" icon={DollarSign} iconColor="orange" />
-
-            {fines.length === 0 ? (
+            <SectionHeader
+              title="Outstanding Fines"
+              icon={DollarSign}
+              action={
+                fines.length > 0 ? (
+                  <button
+                    onClick={handlePayAll}
+                    disabled={payingAll}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#2D3A31] text-white rounded-full text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 disabled:opacity-50"
+                  >
+                    {payingAll ? "Paying..." : "Pay All"}
+                  </button>
+                ) : null
+              }
+            />
+            {errorFines && (
+              <div className="flex items-center gap-2 text-[#C27B66] text-sm mb-4">
+                <AlertCircle className="w-4 h-4" />
+                {errorFines}
+              </div>
+            )}
+            {loadingFines ? (
+              <div className="flex items-center justify-center py-16 bg-white rounded-3xl border border-[#E6E2DA]">
+                <Loader2 className="w-8 h-8 text-[#8C9A84] animate-spin" />
+              </div>
+            ) : fines.length === 0 ? (
               <div className="bg-white rounded-3xl p-8 border border-[#E6E2DA]">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-[#8C9A84]/10 flex items-center justify-center">
-                    <CheckCircle className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
+                    <CheckCircle
+                      className="w-5 h-5 text-[#8C9A84]"
+                      strokeWidth={1.5}
+                    />
                   </div>
                   <div>
-                    <p className="font-medium text-[#2D3A31]">No Unpaid Fines</p>
-                    <p className="text-sm text-[#A89F91]">Your account is in good standing.</p>
+                    <p className="font-medium text-[#2D3A31]">
+                      No Unpaid Fines
+                    </p>
+                    <p className="text-sm text-[#A89F91]">
+                      Your account is in good standing.
+                    </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                {fines.map((fine) => (
+              <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
+                {fines.map((f) => (
                   <div
-                    key={fine.id}
-                    className="bg-[#C27B66]/5 rounded-3xl p-6 border border-[#C27B66]/20"
+                    key={f.id}
+                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#C27B66]/10 text-[#C27B66]">
-                            {fine.fineType}
-                          </span>
-                        </div>
-                        {fine.description && (
-                          <p className="text-sm text-[#A89F91] mt-1">{fine.description}</p>
-                        )}
-                      </div>
-                      <p className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[#C27B66]">
-                        ${fine.amount.toFixed(2)}
+                    <div>
+                      <p className="font-medium text-[#2D3A31]">
+                        {f.fineType}
                       </p>
+                      {f.description && (
+                        <p className="text-sm text-[#A89F91]">
+                          {f.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold text-[#C27B66]">
+                        ${f.amount.toFixed(2)}
+                      </span>
+                      <button
+                        onClick={() => handlePayFine(f.id)}
+                        disabled={payingId === f.id}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#2D3A31] text-white text-sm tracking-widest uppercase font-medium hover:bg-[#8C9A84] transition-all duration-300 disabled:opacity-50"
+                      >
+                        {payingId === f.id ? "Paying..." : "Pay"}
+                      </button>
                     </div>
                   </div>
                 ))}
-
-                <div className="bg-[#2D3A31] rounded-3xl p-6 text-white">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-white/60 text-sm">Total Outstanding</p>
-                      <p className="text-3xl font-[family-name:var(--font-heading)] font-bold">
-                        ${totalUnpaid.toFixed(2)}
-                      </p>
-                    </div>
-                    <ActionButton
-                      variant="secondary"
-                      size="md"
-                      onClick={handlePayFines}
-                      disabled={payingFines}
-                      loading={payingFines}
-                    >
-                      Pay Now
-                    </ActionButton>
-                  </div>
-                </div>
               </div>
             )}
           </section>

@@ -20,6 +20,9 @@ public record TitleCreateModel
 
     public Guid? CoverImageId { get; set; }
 
+    [MaxLength(2048)]
+    public string? CoverImageUrl { get; set; }
+
     public required string Type { get; set; }
 
     [MaxLength(17)]

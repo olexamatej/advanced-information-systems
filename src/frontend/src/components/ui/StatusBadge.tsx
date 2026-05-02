@@ -15,25 +15,25 @@ const reservationStyles: Record<
   string,
   { bg: string; text: string; icon: React.ReactNode; label: string }
 > = {
-  Active: {
+  "Active": {
     bg: "bg-[#8C9A84]/10",
     text: "text-[#5A6B52]",
     icon: <Clock className="w-3 h-3" strokeWidth={1.5} />,
-    label: "Active",
+    label: "Pending",
   },
-  Fulfilled: {
+  "Fulfilled": {
     bg: "bg-[#2D3A31]/10",
     text: "text-[#2D3A31]",
     icon: <CheckCircle className="w-3 h-3" strokeWidth={1.5} />,
     label: "Ready for Pickup",
   },
-  Expired: {
+  "Expired": {
     bg: "bg-[#A89F91]/10",
     text: "text-[#A89F91]",
     icon: <XCircle className="w-3 h-3" strokeWidth={1.5} />,
     label: "Expired",
   },
-  Cancelled: {
+  "Cancelled": {
     bg: "bg-[#A89F91]/10",
     text: "text-[#A89F91]",
     icon: <XCircle className="w-3 h-3" strokeWidth={1.5} />,
@@ -48,6 +48,17 @@ export default function StatusBadge({
   className = "",
 }: StatusBadgeProps) {
   if (type === "borrow") {
+    if (state === "Returned") {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#8C9A84]/10 text-[#5A6B52] ${className}`}
+        >
+          <CheckCircle className="w-3 h-3" strokeWidth={1.5} />
+          Returned
+        </span>
+      );
+    }
+
     const isOverdue =
       state === "Overdue" ||
       (daysRemaining !== undefined && daysRemaining < 0);
@@ -86,9 +97,17 @@ export default function StatusBadge({
     );
   }
 
-  const style = reservationStyles[state] ?? reservationStyles["Active"];
+  // Reservation state
+  const style =
+    reservationStyles[state] ||
+    reservationStyles["Active"];
 
-  if (state === "Active" && daysRemaining !== undefined && daysRemaining <= 1) {
+  // Override for expires soon
+  if (
+    state === "Active" &&
+    daysRemaining !== undefined &&
+    daysRemaining <= 1
+  ) {
     return (
       <span
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#C27B66]/10 text-[#C27B66] ${className}`}

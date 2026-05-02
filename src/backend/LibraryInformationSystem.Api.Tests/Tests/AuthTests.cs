@@ -1,5 +1,6 @@
 using System.Net;
 using LibraryInformationSystem.DAL.Seeds;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
@@ -36,6 +37,46 @@ public class AuthTests(LibraryApiFactory factory)
         });
 
         Assert.False(res.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithRememberMe_SetsPersistentCookie()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = "alice@library.test",
+            Password = TestingSeeds.DefaultPassword,
+            RememberMe = true,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.True(res.Headers.TryGetValues("Set-Cookie", out var cookieValues));
+        Assert.Contains(cookieValues, cookie =>
+            cookie.Contains(".AspNetCore.Identity.Application=") &&
+            (cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase) ||
+             cookie.Contains("max-age=", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task Login_WithoutRememberMe_DoesNotSetPersistentCookie()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = "alice@library.test",
+            Password = TestingSeeds.DefaultPassword,
+            RememberMe = false,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.True(res.Headers.TryGetValues("Set-Cookie", out var cookieValues));
+        Assert.Contains(cookieValues, cookie =>
+            cookie.Contains(".AspNetCore.Identity.Application=") &&
+            !cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase) &&
+            !cookie.Contains("max-age=", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -92,6 +133,8 @@ public class AuthTests(LibraryApiFactory factory)
     public async Task ForgotPassword_ExistingEmail_ReturnsAccepted()
     {
         var client = factory.CreateAnonymousClient();
+        var emailSender = factory.GetEmailSender();
+        emailSender.Clear();
 
         var res = await client.PostAsJsonAsync("/api/auth/forgot-password", new
         {
@@ -99,6 +142,9 @@ public class AuthTests(LibraryApiFactory factory)
         });
 
         Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
+        var message = emailSender.LastMessage;
+        Assert.NotNull(message);
+        Assert.Equal("alice@library.test", message.RecipientEmail);
     }
 
     [Fact]
@@ -205,6 +251,8 @@ public class AuthTests(LibraryApiFactory factory)
     {
         // Should not leak whether email exists or not
         var client = factory.CreateAnonymousClient();
+        var emailSender = factory.GetEmailSender();
+        emailSender.Clear();
 
         var res = await client.PostAsJsonAsync("/api/auth/forgot-password", new
         {
@@ -212,5 +260,46 @@ public class AuthTests(LibraryApiFactory factory)
         });
 
         Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
+        Assert.Null(emailSender.LastMessage);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithValidToken_AllowsLoginWithNewPassword()
+    {
+        var client = factory.CreateAnonymousClient();
+        var emailSender = factory.GetEmailSender();
+        emailSender.Clear();
+
+        var forgotRes = await client.PostAsJsonAsync("/api/auth/forgot-password", new
+        {
+            Email = "alice@library.test",
+        });
+
+        Assert.Equal(HttpStatusCode.Accepted, forgotRes.StatusCode);
+
+        var message = Assert.IsType<PasswordResetEmailMessage>(emailSender.LastMessage);
+        var uri = new Uri(message.ResetUrl);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        var email = Assert.Single(query["email"]);
+        var token = Assert.Single(query["token"]);
+        const string newPassword = "NewPassword123!";
+
+        var resetRes = await client.PostAsJsonAsync("/api/auth/reset-password", new
+        {
+            Email = email,
+            Token = token,
+            NewPassword = newPassword,
+        });
+
+        Assert.Equal(HttpStatusCode.NoContent, resetRes.StatusCode);
+
+        var loginRes = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = newPassword,
+            RememberMe = false,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
     }
 }

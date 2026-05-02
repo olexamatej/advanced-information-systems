@@ -205,6 +205,34 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
     }
 
     [Fact]
+    public async Task CreateBook_WithCoverImageUrl_ReturnsCoverImageInDetail()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        const string coverImageUrl = "https://images.example.com/covers/test-book.jpg";
+
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        {
+            TitleName = "Cover Image Book",
+            Genre = 0,
+            PublicationDate = new DateTime(2021, 2, 10, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 220,
+            Isbn = "978-1-11-222333-4",
+            CoverImageUrl = coverImageUrl,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var id = JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var getRes = await client.GetAsync($"/api/inventory/titles/{id}");
+        var body = await getRes.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+        Assert.Contains(coverImageUrl, body);
+    }
+
+    [Fact]
     public async Task CreateBook_AppearsInInventoryList()
     {
         var client = await factory.LoginAsEmployeeAsync();
@@ -423,6 +451,44 @@ public class InventoryTitlesTests(LibraryApiFactory factory)
         var getRes = await client.GetAsync($"/api/inventory/titles/{id}");
         var body = await getRes.Content.ReadAsStringAsync();
         Assert.Contains("999", body);
+    }
+
+    [Fact]
+    public async Task Update_CoverImageUrl_PersistsChange()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        const string updatedCoverImageUrl = "https://images.example.com/covers/updated-title.jpg";
+
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        {
+            TitleName = "Update Cover Book",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 180,
+            Isbn = "444-4-44-000002-2",
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+        createRes.EnsureSuccessStatusCode();
+        var id = JsonDocument.Parse(await createRes.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var updateRes = await client.PutAsJsonAsync($"/api/inventory/titles/{id}", new
+        {
+            Id = id,
+            TitleName = "Update Cover Book",
+            Genre = 0,
+            PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Pages = 180,
+            CoverImageUrl = updatedCoverImageUrl,
+            AuthorIds = new[] { TestingSeeds.AuthorOrwellId },
+        });
+        Assert.Equal(HttpStatusCode.OK, updateRes.StatusCode);
+
+        var getRes = await client.GetAsync($"/api/inventory/titles/{id}");
+        var body = await getRes.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+        Assert.Contains(updatedCoverImageUrl, body);
     }
 
     // ── Delete → 404 ──────────────────────────────────────────────────────────

@@ -47,4 +47,11 @@ public class AuthController(IAuthFacade facade) : ControllerBase
         await facade.ForgotPasswordAsync(model);
         return Accepted();
     }
+
+    [HttpPost("reset-password")]
+    public async Task<ActionResult> ResetPassword([FromBody] ResetPasswordModel model)
+    {
+        await facade.ResetPasswordAsync(model);
+        return NoContent();
+    }
 }

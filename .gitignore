@@ -5,6 +5,7 @@
 *.user
 *.suo
 .idea
+.claude
 
 # Node artifacts
 **/node_modules/

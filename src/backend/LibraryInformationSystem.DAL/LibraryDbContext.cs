@@ -2,6 +2,7 @@ using LibraryInformationSystem.DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace LibraryInformationSystem.DAL;
 
@@ -107,5 +108,22 @@ public class LibraryDbContext : IdentityDbContext<UserEntity,RoleEntity,Guid>
             .WithMany(b => b.Fines)
             .HasForeignKey(f => f.BorrowId)
             .OnDelete(DeleteBehavior.Cascade);
+    }
+    
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
+        builder
+            .Properties<DateTime>()
+            .HaveConversion<UtcDateTimeConverter>();
+    }
+    
+    class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+    {
+        public UtcDateTimeConverter()
+            : base(
+                v => v.ToUniversalTime(),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc))
+        {
+        }
     }
 }

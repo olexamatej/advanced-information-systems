@@ -1,19 +1,21 @@
 using LibraryInformationSystem.DAL;
 using LibraryInformationSystem.DAL.FileProviders;
+using LibraryInformationSystem.DAL.Options;
 using Microsoft.EntityFrameworkCore;
 
 namespace LibraryInformationSystem.Api.Services;
 
 public class OrphanedFileCleanupService(
     IServiceScopeFactory scopeFactory,
-    ILogger<OrphanedFileCleanupService> logger) : BackgroundService
+    ILogger<OrphanedFileCleanupService> logger,
+    MinioOptions minioOptions) : BackgroundService
 {
     // Files older than this with no title referencing them are considered orphaned.
     // Must be longer than the presigned URL lifetime (currently 15 min) so an
     // in-flight upload is never deleted before the client can use the URL.
     private static readonly TimeSpan GracePeriod = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RunInterval = TimeSpan.FromHours(1);
-    private const string BucketName = "library";
+    private string BucketName => minioOptions.BucketName;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

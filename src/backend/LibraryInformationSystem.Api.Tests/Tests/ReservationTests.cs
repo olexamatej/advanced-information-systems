@@ -35,6 +35,47 @@ public class ReservationTests(LibraryApiFactory factory)
     }
 
     [Fact]
+    public async Task Create_WithCustomerAndOnlyTitleId_UsesCurrentUser()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            TitleId = TestingSeeds.MagazineNatGeoId,
+        });
+
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var id = System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var accountReservations = await client.GetAsync("/api/account/reservations?state=Active");
+        var body = await accountReservations.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, accountReservations.StatusCode);
+        Assert.Contains(id.ToString(), body);
+        Assert.Contains(TestingSeeds.UserCustomerId.ToString(), body);
+    }
+
+    [Fact]
+    public async Task Create_WithEmployeeAndOnlyTitleId_UsesCurrentUser()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+
+        var res = await client.PostAsJsonAsync("/api/reservations", new
+        {
+            TitleId = TestingSeeds.MagazineNatGeoId,
+        });
+
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var id = System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+
+        var getRes = await client.GetAsync($"/api/reservations/{id}");
+        var body = await getRes.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+        Assert.Contains(TestingSeeds.UserEmployeeId.ToString(), body);
+    }
+
+    [Fact]
     public async Task GetAll_WithCustomer_Returns403()
     {
         var client = await factory.LoginAsCustomerAsync();

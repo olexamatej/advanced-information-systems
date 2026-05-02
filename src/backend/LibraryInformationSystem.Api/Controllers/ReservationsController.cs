@@ -36,7 +36,7 @@ public class ReservationsController(
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ReservationCreateModel model)
     {
-        if (!IsStaff)
+        if (model.UserId == Guid.Empty || !IsStaff)
             model.UserId = CurrentUserId;
 
         var created = await facade.CreateAsync(model);

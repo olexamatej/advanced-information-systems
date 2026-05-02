@@ -38,7 +38,6 @@ export interface TitleAvailability {
 
 export interface CatalogMeta {
   genres: string[];
-  types: string[];
 }
 
 export interface UserList {

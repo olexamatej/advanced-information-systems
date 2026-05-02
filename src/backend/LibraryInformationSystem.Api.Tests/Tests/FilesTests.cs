@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class FilesTests(LibraryApiFactory factory)
+public class FilesTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     // ── Auth / RBAC ───────────────────────────────────────────────────────────
 

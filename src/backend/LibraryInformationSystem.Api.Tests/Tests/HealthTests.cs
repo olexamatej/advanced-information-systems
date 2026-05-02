@@ -3,7 +3,7 @@ using System.Net;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class HealthTests(LibraryApiFactory factory)
+public class HealthTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetHealth_Anonymous_Returns200()

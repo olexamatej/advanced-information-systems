@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class ReservationTests(LibraryApiFactory factory)
+public class ReservationTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task Create_WithoutAuth_Returns401()

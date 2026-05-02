@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class AuthTests(LibraryApiFactory factory)
+public class AuthTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task Login_ValidCredentials_ReturnsOkWithUser()

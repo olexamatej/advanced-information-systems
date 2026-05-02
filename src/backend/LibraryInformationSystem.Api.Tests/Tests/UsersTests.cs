@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class UsersTests(LibraryApiFactory factory)
+public class UsersTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetAll_WithoutAuth_Returns401()
@@ -25,6 +25,8 @@ public class UsersTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("\"items\":", body);
+        Assert.Contains("\"total\":", body);
         Assert.Contains("alice@library.test", body);
     }
 
@@ -37,6 +39,8 @@ public class UsersTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("\"activeBorrows\":", body);
+        Assert.Contains("\"unpaidFines\":", body);
         Assert.Contains("alice@library.test", body);
         Assert.DoesNotContain("carol@library.test", body);
     }

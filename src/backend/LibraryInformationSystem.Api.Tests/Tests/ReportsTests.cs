@@ -3,7 +3,7 @@ using System.Net;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class ReportsTests(LibraryApiFactory factory)
+public class ReportsTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     // ── Admin Dashboard ───────────────────────────────────────────────────────
 

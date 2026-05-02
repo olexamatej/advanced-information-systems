@@ -3,7 +3,7 @@ using System.Net;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class RolesTests(LibraryApiFactory factory)
+public class RolesTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetAll_WithoutAuth_Returns401()

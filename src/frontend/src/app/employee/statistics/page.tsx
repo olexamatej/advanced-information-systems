@@ -17,6 +17,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { AdminDashboard, TitleList } from "@/lib/api/types";
 import { getGenreStyle } from "@/lib/theme";
 
@@ -49,7 +50,7 @@ export default function StatisticsPage() {
       try {
         const [dash, titleList] = await Promise.all([
           api.get<AdminDashboard>(apiEndpoints.reports.adminDashboard),
-          api.get<TitleList[]>(apiEndpoints.inventory.titles()),
+          libraryApi.inventory.listTitles(),
         ]);
         setDashboard(dash);
         setTitles(titleList);

@@ -4,7 +4,7 @@ const backendUrl = process.env.BACKEND_URL ?? "http://localhost:5156";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  reactCompiler: true,
+  reactCompiler: process.env.NODE_ENV === "production",
   async rewrites() {
     return [
       {

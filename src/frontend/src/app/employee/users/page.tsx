@@ -12,10 +12,11 @@ import { UserCard } from "./components/UserCard";
 import { UserDetailsModal } from "./components/UserDetailsModal";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
-import type { UserList, BorrowList, BorrowDetail } from "@/lib/api/types";
+import { libraryApi } from "@/lib/api/features";
+import type { UserList } from "@/lib/api/types";
 
 function toUserWithStats(u: UserList): UserWithStats {
-  return { ...u, activeBorrows: 0, totalBorrows: 0, totalFines: 0, unpaidFines: 0, overdueBorrows: 0 };
+  return { ...u, totalFines: u.unpaidFines };
 }
 
 export default function EmployeeUserManagementPage() {
@@ -30,8 +31,8 @@ export default function EmployeeUserManagementPage() {
   const [loadingBorrows, setLoadingBorrows] = useState(false);
 
   useEffect(() => {
-    api
-      .get<UserList[]>(apiEndpoints.users.list())
+    libraryApi.users
+      .list()
       .then((list) => setUsers(list.map(toUserWithStats)))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -63,17 +64,14 @@ export default function EmployeeUserManagementPage() {
     setIsDetailsModalOpen(true);
     setLoadingBorrows(true);
     try {
-      const borrowList = await api.get<BorrowList[]>(apiEndpoints.users.borrows(user.id));
-      const details = await Promise.all(
-        borrowList.map((b) => api.get<BorrowDetail>(apiEndpoints.borrows.detail(b.id)))
-      );
-      const borrows: BorrowWithDetails[] = details.map((b) => {
-        const isOverdue = b.borrowState === "Overdue" || new Date(b.dueDate) < new Date();
+      const borrowList = await libraryApi.users.borrows(user.id);
+      const borrows: BorrowWithDetails[] = borrowList.map((b) => {
+        const isOverdue = b.isOverdue;
         const daysRemaining = Math.ceil((new Date(b.dueDate).getTime() - Date.now()) / 86400000);
         return {
           id: b.id,
-          titleName: b.physicalCopy?.titleName ?? "Unknown Title",
-          copyId: b.physicalCopy?.evidenceIdentifier ?? b.physicalCopy?.id ?? "—",
+          titleName: b.titleName ?? "Unknown Title",
+          copyId: b.copyEvidenceIdentifier ?? b.physicalCopyId ?? "—",
           isOverdue,
           daysRemaining,
           borrowState: b.borrowState,
@@ -91,7 +89,7 @@ export default function EmployeeUserManagementPage() {
 
   const handleReturnBook = async (borrowId: string) => {
     try {
-      await api.post(apiEndpoints.borrows.returnBorrow(borrowId), { returnState: "ReturnedOnTime" });
+      await api.post(apiEndpoints.borrows.returnBorrow(borrowId), { physicalCopyState: "Available" });
       setSelectedUserBorrows((prev) =>
         prev.map((b) => (b.id === borrowId ? { ...b, borrowState: "Returned" } : b))
       );

@@ -10,7 +10,8 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
-import type { FineList, UserList } from "@/lib/api/types";
+import { libraryApi } from "@/lib/api/features";
+import type { FineList } from "@/lib/api/types";
 import type { FineType } from "@/lib/api/endpoints";
 
 interface FineWithDetails extends FineList {
@@ -58,7 +59,6 @@ function FineRow({ fine, onWaive, onEdit }: { fine: FineWithDetails; onWaive: (f
 
 export default function AdminFeeManagementPage() {
   const [fines, setFines] = useState<FineList[]>([]);
-  const [users, setUsers] = useState<Map<string, UserList>>(new Map());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -73,12 +73,7 @@ export default function AdminFeeManagementPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        const [fineList, userList] = await Promise.all([
-          api.get<FineList[]>(apiEndpoints.fines.list()),
-          api.get<UserList[]>(apiEndpoints.users.list()),
-        ]);
-        setFines(fineList);
-        setUsers(new Map(userList.map((u) => [u.id, u])));
+        setFines(await libraryApi.fines.list());
       } catch {
         // silently fail
       } finally {
@@ -90,14 +85,13 @@ export default function AdminFeeManagementPage() {
 
   const finesWithDetails: FineWithDetails[] = useMemo(() => {
     return fines.map((fine) => {
-      const user = users.get(fine.userId);
       return {
         ...fine,
-        userName: user ? `${user.name} ${user.surname}` : "Unknown User",
-        userEmail: user?.email ?? "",
+        userName: fine.userName ?? "Unknown User",
+        userEmail: fine.userEmail ?? "",
       };
     });
-  }, [fines, users]);
+  }, [fines]);
 
   const filteredFines = useMemo(() => {
     return finesWithDetails.filter((fine) => {
@@ -123,7 +117,7 @@ export default function AdminFeeManagementPage() {
     e.preventDefault();
     if (!selectedFine) return;
     try {
-      await api.put(apiEndpoints.fines.update(selectedFine.id), { amount: parseFloat(editAmount) });
+      await api.patch(apiEndpoints.fines.update(selectedFine.id), { amount: parseFloat(editAmount) });
       setFines((prev) => prev.map((f) => f.id === selectedFine.id ? { ...f, amount: parseFloat(editAmount) } : f));
       setIsEditOpen(false);
     } catch {
@@ -135,7 +129,7 @@ export default function AdminFeeManagementPage() {
     e.preventDefault();
     if (!selectedFine) return;
     try {
-      await api.post(apiEndpoints.fines.waive(selectedFine.id));
+      await api.post(apiEndpoints.fines.waive(selectedFine.id), { reason: waiveReason });
       setFines((prev) => prev.map((f) => f.id === selectedFine.id ? { ...f, paid: true } : f));
       setIsWaiveOpen(false);
     } catch {

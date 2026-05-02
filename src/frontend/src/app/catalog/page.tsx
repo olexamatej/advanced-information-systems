@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { TitleList } from "@/lib/api/types";
+import type { Genre } from "@/lib/api/endpoints";
 import {
   Search,
   BookOpen,
@@ -216,11 +216,10 @@ export default function CatalogPage() {
   const fetchTitles = useCallback(async () => {
     setLoading(true);
     try {
-      const url = apiEndpoints.catalog.titles({
+      const data = await libraryApi.catalog.listTitles({
         search: searchQuery || undefined,
-        genre: selectedGenre !== "All" ? (selectedGenre as any) : undefined,
+        genre: selectedGenre !== "All" ? (selectedGenre as Genre) : undefined,
       });
-      const data = await api.get<TitleList[]>(url);
       const filtered = selectedType !== "All"
         ? data.filter((t) => t.type === selectedType)
         : data;

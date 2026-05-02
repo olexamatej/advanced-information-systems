@@ -13,6 +13,7 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { UserList } from "@/lib/api/types";
 
 const ROLES = ["Customer", "Employee", "Admin"] as const;
@@ -118,8 +119,8 @@ export default function AdminUserManagementPage() {
   const [newRole, setNewRole] = useState<Role>("Customer");
 
   useEffect(() => {
-    api
-      .get<UserList[]>(apiEndpoints.users.list())
+    libraryApi.users
+      .list()
       .then(setUsers)
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -182,7 +183,7 @@ export default function AdminUserManagementPage() {
     e.preventDefault();
     if (!selectedUser) return;
     try {
-      await api.put(apiEndpoints.users.roles(selectedUser.id), { roles: [newRole] });
+      await api.put(apiEndpoints.users.roles(selectedUser.id), { roleNames: [newRole] });
       setUsers((prev) =>
         prev.map((u) => (u.id === selectedUser.id ? { ...u, roles: [newRole] } : u))
       );

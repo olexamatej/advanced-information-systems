@@ -26,6 +26,7 @@ import HeroBackground from "@/components/ui/HeroBackground";
 import ActionButton from "@/components/ui/ActionButton";
 import { api, ApiError } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { TitleDetail, TitleAvailability, ReservationList } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthContext";
 
@@ -110,8 +111,8 @@ function ReservationPanel({
 
   useEffect(() => {
     if (!user) return;
-    api
-      .get<ReservationList[]>(apiEndpoints.account.reservations({ state: "Active" }))
+    libraryApi.account
+      .reservations({ state: "Active" })
       .then((reservations) => {
         const match = reservations.find((r) => r.titleId === titleId);
         setExistingReservation(match ?? null);

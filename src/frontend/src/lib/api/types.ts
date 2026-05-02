@@ -4,6 +4,13 @@ export interface AuthorList {
   surname: string;
 }
 
+export interface PageResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface TitleList {
   id: string;
   titleName: string;
@@ -41,9 +48,14 @@ export interface UserList {
   email: string;
   userBanned: boolean;
   roles: string[];
+  activeBorrows: number;
+  totalBorrows: number;
+  overdueBorrows: number;
+  activeReservations: number;
+  unpaidFines: number;
 }
 
-export interface UserDetail extends UserList {}
+export type UserDetail = UserList;
 
 export interface PhysicalCopyDetail {
   id: string;
@@ -64,14 +76,34 @@ export interface BorrowList {
   dueDate: string;
   borrowState: "Active" | "Returned" | "Overdue" | "Lost";
   returnState: "NotReturned" | "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged";
+  userName: string | null;
+  userEmail: string | null;
+  titleName: string | null;
+  copyEvidenceIdentifier: string | null;
+  physicalCopyState: string | null;
+  isOverdue: boolean;
+  daysOverdue: number;
+  returnedLate: boolean;
 }
 
 export interface BorrowDetail {
   id: string;
+  userId: string;
+  physicalCopyId: string;
+  issuedByEmployeeId: string;
+  receivedByEmployeeId: string | null;
   borrowTimeStamp: string;
   dueDate: string;
   borrowState: "Active" | "Returned" | "Overdue" | "Lost";
   returnState: "NotReturned" | "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged";
+  userName: string | null;
+  userEmail: string | null;
+  titleName: string | null;
+  copyEvidenceIdentifier: string | null;
+  physicalCopyState: string | null;
+  isOverdue: boolean;
+  daysOverdue: number;
+  returnedLate: boolean;
   user: UserList | null;
   issuedByEmployee: UserList | null;
   receivedByEmployee: UserList | null;
@@ -83,6 +115,8 @@ export interface ReservationList {
   userId: string;
   titleId: string;
   titleName: string | null;
+  userName: string | null;
+  userEmail: string | null;
   reservationTimeStamp: string;
   state: "Active" | "Fulfilled" | "Cancelled" | "Expired";
   expiryDate: string | null;
@@ -97,6 +131,10 @@ export interface FineList {
   payDate: string | null;
   fineType: string;
   description: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  titleName: string | null;
+  copyEvidenceIdentifier: string | null;
 }
 
 export interface AdminDashboard {

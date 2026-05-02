@@ -1,3 +1,3 @@
-import type { BorrowDetail } from "@/lib/api/types";
+import type { BorrowList } from "@/lib/api/types";
 
-export type BorrowWithDetails = BorrowDetail;
+export type BorrowWithDetails = BorrowList;

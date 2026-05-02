@@ -7,6 +7,7 @@ import { ModalForm } from "@/components/ui/Modal";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { AuthorList } from "@/lib/api/types";
 
 interface SystemSettings {
@@ -35,8 +36,8 @@ export default function SystemSettingsPage() {
   });
 
   useEffect(() => {
-    api
-      .get<AuthorList[]>(apiEndpoints.authors.list)
+    libraryApi.authors
+      .list()
       .then(setAuthors)
       .catch(() => {});
   }, []);
@@ -217,6 +218,7 @@ function AuthorModal({ isOpen, onClose, onSave, author }: { isOpen: boolean; onC
   const [surname, setSurname] = useState(author?.surname ?? "");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setName(author?.name ?? "");
     setSurname(author?.surname ?? "");
   }, [author]);

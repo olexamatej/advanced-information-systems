@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ModalForm } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { TitleList, AuthorList } from "@/lib/api/types";
 import type { Genre } from "@/lib/api/endpoints";
 import { TitleWithStats } from "./types";
@@ -53,7 +54,7 @@ export function BookModal({ isOpen, onClose, book, onSaved }: BookModalProps) {
 
   useEffect(() => {
     if (isOpen) {
-      api.get<AuthorList[]>(apiEndpoints.authors.list).then(setAuthors).catch(() => {});
+      libraryApi.authors.list().then(setAuthors).catch(() => {});
       if (book) {
         setFormData({
           type: book.type,

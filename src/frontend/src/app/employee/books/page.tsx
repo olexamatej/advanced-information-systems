@@ -14,6 +14,7 @@ import { CopiesModal } from "./components/CopiesModal";
 import { DeleteModal } from "./components/DeleteModal";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { TitleList } from "@/lib/api/types";
 
 const GENRES = [
@@ -40,7 +41,7 @@ export default function BookManagementPage() {
   const loadTitles = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await api.get<TitleList[]>(apiEndpoints.inventory.titles());
+      const list = await libraryApi.inventory.listTitles();
       setTitles(list.map(toTitleWithStats));
     } catch {
       // silently fail; titles stays empty

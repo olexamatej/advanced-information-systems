@@ -21,6 +21,7 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import ActionButton from "@/components/ui/ActionButton";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { AccountSummary, BorrowList, ReservationList, FineList } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthContext";
 
@@ -99,7 +100,7 @@ function ReservationCard({
 }) {
   const expiryDays =
     reservation.expiryDate !== null
-      ? Math.ceil((new Date(reservation.expiryDate).getTime() - Date.now()) / 86400000)
+      ? Math.ceil((new Date(reservation.expiryDate).getTime() - new Date().getTime()) / 86400000)
       : undefined;
 
   return (
@@ -160,10 +161,9 @@ function ReservationCard({
 }
 
 function BorrowCard({ borrow }: { borrow: BorrowList }) {
-  const isOverdue =
-    borrow.borrowState === "Overdue" || new Date(borrow.dueDate) < new Date();
+  const isOverdue = borrow.isOverdue;
   const daysRemaining = Math.ceil(
-    (new Date(borrow.dueDate).getTime() - Date.now()) / 86400000
+    (new Date(borrow.dueDate).getTime() - new Date().getTime()) / 86400000
   );
 
   return (
@@ -189,7 +189,7 @@ function BorrowCard({ borrow }: { borrow: BorrowList }) {
               </div>
 
               <p className="text-xs text-[#A89F91] mb-1 font-mono truncate">
-                Copy {borrow.physicalCopyId.slice(0, 8)}…
+                {borrow.titleName ?? "Unknown Title"} · Copy {(borrow.copyEvidenceIdentifier ?? borrow.physicalCopyId).slice(0, 8)}…
               </p>
 
               <div className="flex flex-wrap items-center gap-4 text-xs text-[#A89F91] mt-2">
@@ -253,10 +253,10 @@ export default function AccountPage() {
     setDataLoading(true);
     try {
       const [summaryData, borrowsData, reservationsData, finesData] = await Promise.all([
-        api.get<AccountSummary>(apiEndpoints.account.summary),
-        api.get<BorrowList[]>(apiEndpoints.account.borrows({ state: "Active" })),
-        api.get<ReservationList[]>(apiEndpoints.account.reservations({ state: "Active" })),
-        api.get<FineList[]>(apiEndpoints.account.fines({ paid: false })),
+        libraryApi.account.summary(),
+        libraryApi.account.borrows({ state: "Active" }),
+        libraryApi.account.reservations({ state: "Active" }),
+        libraryApi.account.fines({ paid: false }),
       ]);
       setSummary(summaryData);
       setBorrows(borrowsData);

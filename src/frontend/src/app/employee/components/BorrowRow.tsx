@@ -10,16 +10,15 @@ interface BorrowRowProps {
 }
 
 export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
-  const isOverdue =
-    borrow.borrowState === "Active" && new Date(borrow.dueDate) < new Date();
+  const isOverdue = borrow.isOverdue;
   const daysRemaining = Math.ceil(
-    (new Date(borrow.dueDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+    (new Date(borrow.dueDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  const titleName = borrow.physicalCopy?.titleName ?? "Unknown Title";
-  const copyId = borrow.physicalCopy?.evidenceIdentifier?.slice(-8) ?? borrow.physicalCopy?.id?.slice(0, 8) ?? "—";
-  const userName = borrow.user ? `${borrow.user.name} ${borrow.user.surname}` : "Unknown User";
-  const userEmail = borrow.user?.email ?? "";
+  const titleName = borrow.titleName ?? "Unknown Title";
+  const copyId = borrow.copyEvidenceIdentifier?.slice(-8) ?? borrow.physicalCopyId.slice(0, 8) ?? "—";
+  const userName = borrow.userName ?? "Unknown User";
+  const userEmail = borrow.userEmail ?? "";
 
   return (
     <div

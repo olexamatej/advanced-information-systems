@@ -11,13 +11,12 @@ import { BorrowWithDetails } from "./components/types";
 import { NewBorrowModal } from "./components/NewBorrowModal";
 import { ReturnModal } from "./components/ReturnModal";
 import { BorrowRow } from "./components/BorrowRow";
-import { api } from "@/lib/api/client";
-import { apiEndpoints } from "@/lib/api/endpoints";
-import type { BorrowList, BorrowDetail } from "@/lib/api/types";
-import type { ReturnState } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { BorrowList } from "@/lib/api/types";
+import type { PhysicalCopyState } from "@/lib/api/endpoints";
 
 export default function EmployeePage() {
-  const [borrows, setBorrows] = useState<BorrowDetail[]>([]);
+  const [borrows, setBorrows] = useState<BorrowList[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -29,11 +28,7 @@ export default function EmployeePage() {
   const loadBorrows = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await api.get<BorrowList[]>(apiEndpoints.borrows.list());
-      const details = await Promise.all(
-        list.map((b) => api.get<BorrowDetail>(apiEndpoints.borrows.detail(b.id)))
-      );
-      setBorrows(details);
+      setBorrows(await libraryApi.borrows.list());
     } catch {
       // silently fail; borrows stays empty
     } finally {
@@ -47,9 +42,9 @@ export default function EmployeePage() {
 
   const filteredBorrows = useMemo(() => {
     return borrows.filter((borrow) => {
-      const titleName = borrow.physicalCopy?.titleName ?? "";
-      const userName = borrow.user ? `${borrow.user.name} ${borrow.user.surname}` : "";
-      const copyId = borrow.physicalCopy?.evidenceIdentifier ?? "";
+      const titleName = borrow.titleName ?? "";
+      const userName = borrow.userName ?? "";
+      const copyId = borrow.copyEvidenceIdentifier ?? "";
 
       const matchesSearch =
         searchQuery === "" ||
@@ -57,7 +52,10 @@ export default function EmployeePage() {
         userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         copyId.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesStatus = statusFilter === "All" || borrow.borrowState === statusFilter;
+      const matchesStatus =
+        statusFilter === "All" ||
+        (statusFilter === "Overdue" && borrow.isOverdue) ||
+        (statusFilter !== "Overdue" && borrow.borrowState === statusFilter);
 
       return matchesSearch && matchesStatus;
     });
@@ -65,14 +63,14 @@ export default function EmployeePage() {
 
   const stats = useMemo(() => {
     const active = borrows.filter((b) => b.borrowState === "Active").length;
-    const overdue = borrows.filter((b) => b.borrowState === "Overdue").length;
+    const overdue = borrows.filter((b) => b.isOverdue).length;
     const returned = borrows.filter((b) => b.borrowState === "Returned").length;
     return { active, overdue, returned, total: borrows.length };
   }, [borrows]);
 
   const handleNewBorrow = async (userId: string, physicalCopyId: string, dueDate: string) => {
     try {
-      const created = await api.post<BorrowDetail>(apiEndpoints.borrows.create, {
+      const created = await libraryApi.borrows.create({
         userId,
         physicalCopyId,
         dueDate,
@@ -83,12 +81,9 @@ export default function EmployeePage() {
     }
   };
 
-  const handleReturn = async (borrowId: string, returnState: ReturnState) => {
+  const handleReturn = async (borrowId: string, physicalCopyState: PhysicalCopyState) => {
     try {
-      const updated = await api.post<BorrowDetail>(
-        apiEndpoints.borrows.returnBorrow(borrowId),
-        { returnState }
-      );
+      const updated = await libraryApi.borrows.returnBorrow(borrowId, { physicalCopyState });
       setBorrows((prev) => prev.map((b) => (b.id === borrowId ? updated : b)));
     } catch {
       // error handled silently

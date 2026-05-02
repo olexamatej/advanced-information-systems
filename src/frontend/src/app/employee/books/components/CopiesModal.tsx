@@ -5,6 +5,7 @@ import { Copy, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import type { PhysicalCopyDetail } from "@/lib/api/types";
 import type { PhysicalCopyState } from "@/lib/api/endpoints";
 import { TitleWithStats } from "./types";
@@ -33,9 +34,10 @@ export function CopiesModal({ isOpen, onClose, title, onChanged }: CopiesModalPr
 
   useEffect(() => {
     if (isOpen && title) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(true);
-      api
-        .get<PhysicalCopyDetail[]>(apiEndpoints.inventory.titleCopies(title.id))
+      libraryApi.inventory
+        .listTitleCopies(title.id)
         .then(setCopies)
         .catch(() => {})
         .finally(() => setLoading(false));

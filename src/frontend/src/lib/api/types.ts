@@ -119,7 +119,6 @@ export interface ReservationList {
   userEmail: string | null;
   reservationTimeStamp: string;
   state: "Active" | "Fulfilled" | "Cancelled" | "Expired";
-  expiryDate: string | null;
 }
 
 export interface FineList {

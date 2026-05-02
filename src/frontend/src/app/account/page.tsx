@@ -7,7 +7,6 @@ import {
   BookOpen,
   Calendar,
   Clock,
-  AlertCircle,
   Bookmark,
   ChevronRight,
   DollarSign,
@@ -98,11 +97,6 @@ function ReservationCard({
   onCancel: (id: string) => void;
   isCancelling: boolean;
 }) {
-  const expiryDays =
-    reservation.expiryDate !== null
-      ? Math.ceil((new Date(reservation.expiryDate).getTime() - new Date().getTime()) / 86400000)
-      : undefined;
-
   return (
     <div className="group bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-300">
       <div className="flex">
@@ -118,7 +112,6 @@ function ReservationCard({
             <StatusBadge
               state={reservation.state}
               type="reservation"
-              daysRemaining={expiryDays}
             />
           </div>
 
@@ -129,22 +122,10 @@ function ReservationCard({
           </Link>
 
           <div className="flex items-center gap-4 text-xs text-[#A89F91] mt-2">
-            {expiryDays !== undefined && expiryDays > 0 ? (
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Expires in {expiryDays} days
-              </span>
-            ) : expiryDays === 0 ? (
-              <span className="flex items-center gap-1.5 text-[#C27B66]">
-                <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Expires today
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
-                {new Date(reservation.reservationTimeStamp).toLocaleDateString()}
-              </span>
-            )}
+            <span className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
+              {new Date(reservation.reservationTimeStamp).toLocaleDateString()}
+            </span>
           </div>
 
           <button

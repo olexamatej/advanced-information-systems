@@ -25,7 +25,13 @@ export async function getPage<T>(path: string): Promise<PageResult<T>> {
   return api.get<PageResult<T>>(path);
 }
 
-export async function getPageItems<T>(path: string): Promise<T[]> {
+/**
+ * Fetch ALL pages for a given path by looping through paginated results.
+ * WARNING: This can be slow and memory-intensive for large datasets.
+ * Only use this for small, bounded reference data (e.g. author dropdowns).
+ * For large lists, use getPage directly with server-side filtering.
+ */
+export async function fetchAllPages<T>(path: string): Promise<T[]> {
   const [basePath, queryString = ""] = path.split("?");
   const params = new URLSearchParams(queryString);
 
@@ -43,34 +49,37 @@ export async function getPageItems<T>(path: string): Promise<T[]> {
   while (items.length < firstPage.total) {
     params.set("page", String(Math.floor(items.length / firstPage.pageSize) + 1));
     const page = await getPage<T>(`${basePath}?${params.toString()}`);
-    if (page.items.length === 0) {
-      break;
-    }
+    if (page.items.length === 0) break;
     items.push(...page.items);
   }
 
   return items;
 }
 
+/**
+ * @deprecated Use fetchAllPages instead. Same behavior, clearer name.
+ */
+export const getPageItems = fetchAllPages;
+
 export const libraryApi = {
   catalog: {
     listTitles: (query?: CatalogTitlesQuery) =>
-      getPageItems<TitleList>(apiEndpoints.catalog.titles(query)),
+      fetchAllPages<TitleList>(apiEndpoints.catalog.titles(query)),
   },
   inventory: {
     listTitles: (query?: CatalogTitlesQuery) =>
-      getPageItems<TitleList>(apiEndpoints.inventory.titles(query)),
+      fetchAllPages<TitleList>(apiEndpoints.inventory.titles(query)),
     listCopies: (query?: InventoryCopiesQuery) =>
-      getPageItems<PhysicalCopyDetail>(apiEndpoints.inventory.copies(query)),
+      fetchAllPages<PhysicalCopyDetail>(apiEndpoints.inventory.copies(query)),
     listTitleCopies: (titleId: string) =>
-      getPageItems<PhysicalCopyDetail>(apiEndpoints.inventory.titleCopies(titleId)),
+      fetchAllPages<PhysicalCopyDetail>(apiEndpoints.inventory.titleCopies(titleId)),
   },
   authors: {
-    list: () => getPageItems<AuthorList>(apiEndpoints.authors.list()),
+    list: () => fetchAllPages<AuthorList>(apiEndpoints.authors.list()),
   },
   borrows: {
     list: (query?: BorrowListQuery) =>
-      getPageItems<BorrowList>(apiEndpoints.borrows.list(query)),
+      fetchAllPages<BorrowList>(apiEndpoints.borrows.list(query)),
     create: (body: { userId: string; physicalCopyId: string; dueDate: string }) =>
       api.post<BorrowDetail>(apiEndpoints.borrows.create, body),
     returnBorrow: (
@@ -79,20 +88,20 @@ export const libraryApi = {
     ) => api.post<BorrowDetail>(apiEndpoints.borrows.returnBorrow(borrowId), body),
   },
   users: {
-    list: (query?: UserListQuery) => getPageItems<UserList>(apiEndpoints.users.list(query)),
+    list: (query?: UserListQuery) => fetchAllPages<UserList>(apiEndpoints.users.list(query)),
     borrows: (userId: string, query?: Pick<BorrowListQuery, "state" | "page" | "pageSize">) =>
-      getPageItems<BorrowList>(apiEndpoints.users.borrows(userId, query)),
+      fetchAllPages<BorrowList>(apiEndpoints.users.borrows(userId, query)),
   },
   fines: {
-    list: (query?: FineListQuery) => getPageItems<FineList>(apiEndpoints.fines.list(query)),
+    list: (query?: FineListQuery) => fetchAllPages<FineList>(apiEndpoints.fines.list(query)),
   },
   account: {
     summary: () => api.get<AccountSummary>(apiEndpoints.account.summary),
     borrows: (query?: Pick<BorrowListQuery, "state" | "page" | "pageSize">) =>
-      getPageItems<BorrowList>(apiEndpoints.account.borrows(query)),
+      fetchAllPages<BorrowList>(apiEndpoints.account.borrows(query)),
     reservations: (query?: Pick<ReservationListQuery, "state" | "page" | "pageSize">) =>
-      getPageItems<ReservationList>(apiEndpoints.account.reservations(query)),
+      fetchAllPages<ReservationList>(apiEndpoints.account.reservations(query)),
     fines: (query?: Pick<FineListQuery, "paid" | "type" | "page" | "pageSize">) =>
-      getPageItems<FineList>(apiEndpoints.account.fines(query)),
+      fetchAllPages<FineList>(apiEndpoints.account.fines(query)),
   },
 };

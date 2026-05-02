@@ -189,12 +189,6 @@ function ReservationPanel({
   }
 
   if (existingReservation) {
-    const expiryDays = existingReservation.expiryDate
-      ? Math.ceil(
-          (new Date(existingReservation.expiryDate).getTime() - Date.now()) / 86400000
-        )
-      : null;
-
     return (
       <div className="flex flex-col gap-4">
         {error && (
@@ -212,18 +206,7 @@ function ReservationPanel({
                 <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
                 Reserved
               </span>
-              <p className="text-white/50 text-sm mt-1">
-                {expiryDays !== null && expiryDays > 0 ? (
-                  <>
-                    Expires in{" "}
-                    <strong className="text-white/70">{expiryDays} days</strong>
-                  </>
-                ) : expiryDays === 0 ? (
-                  <span className="text-[#C27B66]">Expires today</span>
-                ) : (
-                  "Reservation active"
-                )}
-              </p>
+              <p className="text-white/50 text-sm mt-1">Reservation active</p>
             </div>
           </div>
 

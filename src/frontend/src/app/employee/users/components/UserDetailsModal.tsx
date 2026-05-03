@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { Modal, ModalForm } from "@/components/ui/Modal";
 import { User as UserIcon, BookOpen, CheckCircle, DollarSign } from "lucide-react";
-import { apiGet, apiPost } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { fetchFirstPage, libraryApi } from "@/lib/api/features";
 import { UserWithStats, BorrowWithDetails } from "./types";
 
 interface BorrowDto {
@@ -57,9 +59,9 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
     setLoading(true);
     try {
       const [borrowsRes, finesRes, copiesRes] = await Promise.all([
-        apiGet<BorrowDto[]>(`/api/users/${user.id}/borrows`),
-        apiGet<FineDto[]>(`/api/users/${user.id}/fines`),
-        apiGet<CopyDto[]>("/api/inventory/copies"),
+        libraryApi.users.borrows(user.id),
+        fetchFirstPage<FineDto>(apiEndpoints.users.fines(user.id)),
+        libraryApi.inventory.listCopies(),
       ]);
 
       const mappedBorrows: BorrowWithDetails[] = borrowsRes.map((borrow) => {
@@ -110,8 +112,8 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
     if (!user) return;
 
     try {
-      const endpoint = user.userBanned ? `/api/users/${user.id}/unban` : `/api/users/${user.id}/ban`;
-      const updated = await apiPost<{ userBanned: boolean }>(endpoint, {});
+      const endpoint = user.userBanned ? apiEndpoints.users.unban(user.id) : apiEndpoints.users.ban(user.id);
+      const updated = await api.post<{ userBanned: boolean }>(endpoint, {});
       onUpdateUser({ ...user, userBanned: updated.userBanned });
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to update ban status");
@@ -123,7 +125,7 @@ export function UserDetailsModal({ isOpen, onClose, user, onUpdateUser }: UserDe
 
     try {
       const amount = parseFloat(newFine.amount);
-      await apiPost("/api/fines", {
+      await api.post(apiEndpoints.fines.create, {
         borrowId: newFine.borrowId,
         amount,
         fineType: newFine.type,

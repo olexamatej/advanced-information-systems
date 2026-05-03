@@ -7,51 +7,17 @@ import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { apiGet, apiPost } from "@/lib/api/fetch";
+import { libraryApi } from "@/lib/api/features";
+import type { BorrowList, UserList, PhysicalCopyDetail } from "@/lib/api/types";
 import { BorrowWithDetails } from "./components/types";
 import { NewBorrowModal } from "./components/NewBorrowModal";
 import { ReturnModal } from "./components/ReturnModal";
 import { BorrowRow } from "./components/BorrowRow";
 
-interface BorrowDto {
-  id: string;
-  userId: string;
-  physicalCopyId: string;
-  borrowTimeStamp: string;
-  dueDate: string;
-  borrowState: string;
-  returnState: string;
-}
-
-interface UserDto {
-  id: string;
-  name: string;
-  surname: string;
-  email: string;
-  unpaidFines: number;
-}
-
-interface FineDto {
-  id: string;
-  borrowId: string;
-  userId: string;
-  amount: number;
-  paid: boolean;
-}
-
-interface CopyDto {
-  id: string;
-  evidenceIdentifier: string;
-  titleId: string;
-  titleName: string;
-  state: string;
-  purchaseDate: string;
-}
-
 export default function EmployeePage() {
-  const [borrows, setBorrows] = useState<BorrowDto[]>([]);
-  const [users, setUsers] = useState<UserDto[]>([]);
-  const [copies, setCopies] = useState<CopyDto[]>([]);
+  const [borrows, setBorrows] = useState<BorrowWithDetails[]>([]);
+  const [users, setUsers] = useState<UserList[]>([]);
+  const [copies, setCopies] = useState<PhysicalCopyDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -65,26 +31,14 @@ export default function EmployeePage() {
     setLoading(true);
     setError(null);
     try {
-      const [borrowsRes, usersRes, copiesRes, finesRes] = await Promise.all([
-        apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<Omit<UserDto, "unpaidFines">[]>("/api/users"),
-        apiGet<CopyDto[]>("/api/inventory/copies"),
-        apiGet<FineDto[]>("/api/fines"),
+      const [borrowsRes, usersRes, copiesRes] = await Promise.all([
+        libraryApi.borrows.list(),
+        libraryApi.users.list(),
+        libraryApi.inventory.listCopies(),
       ]);
 
-      const unpaidFinesByUserId = new Map<string, number>();
-      for (const fine of finesRes) {
-        if (fine.paid) continue;
-        unpaidFinesByUserId.set(fine.userId, (unpaidFinesByUserId.get(fine.userId) ?? 0) + 1);
-      }
-
       setBorrows(borrowsRes);
-      setUsers(
-        usersRes.map((user) => ({
-          ...user,
-          unpaidFines: unpaidFinesByUserId.get(user.id) ?? 0,
-        })),
-      );
+      setUsers(usersRes);
       setCopies(copiesRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data");
@@ -97,52 +51,33 @@ export default function EmployeePage() {
     fetchData();
   }, [fetchData]);
 
-  const borrowsWithDetails: BorrowWithDetails[] = useMemo(() => {
-    return borrows.map((borrow) => {
-      const user = users.find((u) => u.id === borrow.userId);
-      const copy = copies.find((c) => c.id === borrow.physicalCopyId);
-      const titleName = copy?.titleName || "Unknown Title";
-
-      return {
-        id: borrow.id,
-        userName: user ? `${user.name} ${user.surname}` : "Unknown User",
-        userEmail: user?.email || "",
-        titleName,
-        copyId: copy ? copy.evidenceIdentifier.slice(-12) : borrow.physicalCopyId.slice(-12),
-        borrowState: borrow.borrowState,
-        returnState: borrow.returnState === "NotReturned" ? null : borrow.returnState,
-        dueDate: borrow.dueDate,
-        borrowTimeStamp: borrow.borrowTimeStamp,
-      };
-    });
-  }, [borrows, users, copies]);
-
   const filteredBorrows = useMemo(() => {
-    return borrowsWithDetails.filter((borrow) => {
+    return borrows.filter((borrow) => {
       const matchesSearch =
         searchQuery === "" ||
-        borrow.titleName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        borrow.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        borrow.copyId.toLowerCase().includes(searchQuery.toLowerCase());
+        (borrow.titleName ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (borrow.userName ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (borrow.copyEvidenceIdentifier ?? "").toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesStatus = statusFilter === "All" || borrow.borrowState === statusFilter;
+      const matchesStatus =
+        statusFilter === "All" ||
+        (statusFilter === "Overdue" && borrow.isOverdue) ||
+        (statusFilter !== "Overdue" && borrow.borrowState === statusFilter);
 
       return matchesSearch && matchesStatus;
     });
-  }, [borrowsWithDetails, searchQuery, statusFilter]);
+  }, [borrows, searchQuery, statusFilter]);
 
   const stats = useMemo(() => {
     const active = borrows.filter((b) => b.borrowState === "Active").length;
-    const overdue = borrows.filter(
-      (b) => b.borrowState === "Active" && new Date(b.dueDate) < new Date()
-    ).length;
+    const overdue = borrows.filter((b) => b.isOverdue).length;
     const returned = borrows.filter((b) => b.borrowState === "Returned").length;
     return { active, overdue, returned, total: borrows.length };
   }, [borrows]);
 
   const handleNewBorrow = async (userId: string, copyId: string, dueDate: string) => {
     try {
-      await apiPost("/api/borrows", {
+      await libraryApi.borrows.create({
         userId,
         physicalCopyId: copyId,
         dueDate: new Date(dueDate).toISOString(),
@@ -155,7 +90,7 @@ export default function EmployeePage() {
 
   const handleReturn = async (borrowId: string, returnState: "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged") => {
     try {
-      await apiPost(`/api/borrows/${borrowId}/return`, { returnState });
+      await libraryApi.borrows.returnBorrow(borrowId, { returnState });
       await fetchData();
       setIsReturnOpen(false);
       setReturnBorrow(null);

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookMarked, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
-import { apiEndpoints } from "@/lib/api";
-import { apiPost } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -44,7 +44,7 @@ export default function ResetPasswordPage() {
     setLoading(true);
 
     try {
-      await apiPost(apiEndpoints.auth.resetPassword, {
+      await api.post(apiEndpoints.auth.resetPassword, {
         email,
         token,
         newPassword,

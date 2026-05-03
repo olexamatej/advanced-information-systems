@@ -11,7 +11,9 @@ import {
   ArrowRight,
 } from "lucide-react";
 import HeroBackground from "@/components/ui/HeroBackground";
-import { apiGet } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { getPage } from "@/lib/api/features";
 import TitleCoverArtwork from "@/components/ui/TitleCoverArtwork";
 
 interface AuthorDto {
@@ -44,13 +46,13 @@ export default function HomePage() {
   const [errorAuthors, setErrorAuthors] = useState<string | null>(null);
 
   useEffect(() => {
-    apiGet<TitleListItemDto[]>("/api/catalog/titles?page=0&pageSize=8")
-      .then((data) => setTitles(Array.isArray(data) ? data : []))
+    getPage<TitleListItemDto>(apiEndpoints.catalog.titles({ page: 1, pageSize: 8 }))
+      .then((res) => setTitles(Array.isArray(res.items) ? res.items : []))
       .catch((err) => setErrorTitles(err.message || "Failed to load titles."))
       .finally(() => setLoadingTitles(false));
 
-    apiGet<AuthorDto[]>("/api/authors?page=0&pageSize=8")
-      .then((data) => setAuthors(Array.isArray(data) ? data : []))
+    getPage<AuthorDto>(apiEndpoints.authors.list({ page: 1, pageSize: 8 }))
+      .then((res) => setAuthors(Array.isArray(res.items) ? res.items : []))
       .catch((err) => setErrorAuthors(err.message || "Failed to load authors."))
       .finally(() => setLoadingAuthors(false));
   }, []);

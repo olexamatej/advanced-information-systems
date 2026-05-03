@@ -2,7 +2,10 @@
 
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { apiGet } from "@/lib/api/fetch";
+import { libraryApi } from "@/lib/api/features";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { Genre } from "@/lib/api/endpoints";
 import {
   Search,
   BookOpen,
@@ -39,7 +42,7 @@ interface CatalogTitle {
   authors: { name: string; surname: string }[];
   totalCopies: number;
   availableCopies: number;
-  activeReservations: number;
+  activeReservations?: number;
 }
 
 // Stats Component
@@ -361,7 +364,7 @@ export default function CatalogPage() {
 
   // Load catalog metadata
   useEffect(() => {
-    apiGet<{ genres: string[] }>("/api/catalog/meta")
+    api.get<{ genres: string[] }>(apiEndpoints.catalog.meta)
       .then((data) => setGenres(data.genres))
       .catch(() => setError("Failed to load catalog metadata"));
   }, []);
@@ -370,29 +373,27 @@ export default function CatalogPage() {
   useEffect(() => {
     setLoading(true);
     setError(null);
-
-    const params = new URLSearchParams();
-    if (searchQuery) params.set("search", searchQuery);
-    if (selectedGenre !== "All") params.set("genre", selectedGenre);
-    if (selectedType !== "All")
-      params.set("type", selectedType === "book" ? "Book" : "Magazine");
-    params.set("pageSize", "1000");
-
-    apiGet<any>(`/api/catalog/titles?${params.toString()}`)
-      .then((data) => {
-        const items = Array.isArray(data) ? data : data?.items ?? [];
-        const mapped: CatalogTitle[] = items.map((item: any) => ({
+    (async () => {
+      try {
+        const items = await libraryApi.catalog.listTitles({
+          search: searchQuery || undefined,
+          genre: selectedGenre !== "All" ? (selectedGenre as Genre) : undefined,
+        });
+        const mapped: CatalogTitle[] = (items as any[]).map((item: any) => ({
           ...item,
           title: item.titleName,
           type: item.type.toLowerCase() as "book" | "magazine",
         }));
-        setTitles(mapped);
-        setLoading(false);
-      })
-      .catch(() => {
+        const filtered = selectedType !== "All"
+          ? mapped.filter((t) => t.type === selectedType)
+          : mapped;
+        setTitles(filtered);
+      } catch {
         setError("Failed to load titles");
+      } finally {
         setLoading(false);
-      });
+      }
+    })();
   }, [searchQuery, selectedGenre, selectedType]);
 
   const stats = useMemo(() => {

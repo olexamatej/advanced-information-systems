@@ -11,10 +11,18 @@ import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
 import type { UserDetail } from "@/lib/api/types";
 
+export interface RegisterData {
+  name: string;
+  surname: string;
+  email: string;
+  password: string;
+}
+
 interface AuthContextType {
   user: UserDetail | null;
   loading: boolean;
   login: (email: string, password: string, rememberMe: boolean) => Promise<void>;
+  register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -35,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchMe().finally(() => setLoading(false));
   }, []);
 
@@ -47,13 +56,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me);
   };
 
+  const register = async (data: RegisterData) => {
+    const me = await api.post<UserDetail>(apiEndpoints.auth.register, data);
+    setUser(me);
+  };
+
   const logout = async () => {
     await api.post(apiEndpoints.auth.logout);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refresh: fetchMe }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh: fetchMe }}>
       {children}
     </AuthContext.Provider>
   );

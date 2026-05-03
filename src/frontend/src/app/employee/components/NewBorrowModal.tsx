@@ -18,7 +18,7 @@ interface CopyOption {
   id: string;
   evidenceIdentifier: string;
   titleId: string;
-  titleName: string;
+  titleName: string | null;
   state: string;
   purchaseDate: string;
 }
@@ -33,7 +33,7 @@ interface NewBorrowModalProps {
 
 interface TitleOption {
   id: string;
-  titleName: string;
+  titleName: string | null;
   availableCopies: number;
 }
 
@@ -188,7 +188,7 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit, users, copies }: New
       }
     }
 
-    return [...titleMap.values()].sort((a, b) => a.titleName.localeCompare(b.titleName));
+    return [...titleMap.values()].sort((a, b) => (a.titleName ?? "").localeCompare(b.titleName ?? ""));
   }, [availableCopies]);
 
   const filteredUsers = useMemo(() => {
@@ -201,7 +201,7 @@ export function NewBorrowModal({ isOpen, onClose, onSubmit, users, copies }: New
   const filteredTitles = useMemo(() => {
     const normalizedQuery = titleQuery.trim().toLowerCase();
     return titleOptions
-      .filter((title) => normalizedQuery === "" || title.titleName.toLowerCase().includes(normalizedQuery))
+      .filter((title) => normalizedQuery === "" || title.titleName?.toLowerCase().includes(normalizedQuery))
       .slice(0, 8);
   }, [titleOptions, titleQuery]);
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookMarked, Menu, X, User, Briefcase, Shield, LogOut } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
 
 const navLinks = [
@@ -50,20 +50,10 @@ export default function Header() {
   const canUseAdminView = availableViewModes.includes("admin");
   const canUseEmployeeView = availableViewModes.includes("employee");
   const canSwitchViewModes = availableViewModes.length > 1;
-
-  useEffect(() => {
-    if (!availableViewModes.includes(viewMode)) {
-      setViewMode("customer");
-    }
-  }, [availableViewModes, viewMode]);
-
-  const isActive = (href: string) => {
-    if (href === "/") return pathname === href;
-    return pathname.startsWith(href);
-  };
+  const effectiveViewMode = availableViewModes.includes(viewMode) ? viewMode : "customer";
 
   const getNavLinks = () => {
-    switch (viewMode) {
+    switch (effectiveViewMode) {
       case "admin":
         return adminNavLinks;
       case "employee":
@@ -73,8 +63,18 @@ export default function Header() {
     }
   };
 
+  const currentNavLinks = getNavLinks();
+  const activeHref = currentNavLinks
+    .filter((link) => {
+      if (link.href === "/") return pathname === link.href;
+      return pathname === link.href || pathname.startsWith(`${link.href}/`);
+    })
+    .sort((first, second) => second.href.length - first.href.length)[0]?.href;
+
+  const isActive = (href: string) => activeHref === href;
+
   const getViewIcon = () => {
-    switch (viewMode) {
+    switch (effectiveViewMode) {
       case "admin":
         return <Shield className="w-4 h-4" />;
       case "employee":
@@ -86,14 +86,16 @@ export default function Header() {
 
   const cycleViewMode = () => {
     setViewMode((current) => {
-      const currentIndex = availableViewModes.indexOf(current);
+      const currentIndex = availableViewModes.indexOf(
+        availableViewModes.includes(current) ? current : "customer"
+      );
       const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % availableViewModes.length;
       return availableViewModes[nextIndex];
     });
   };
 
   const getViewLabel = () => {
-    return viewMode.charAt(0).toUpperCase() + viewMode.slice(1);
+    return effectiveViewMode.charAt(0).toUpperCase() + effectiveViewMode.slice(1);
   };
 
   const handleLogout = async () => {
@@ -120,7 +122,7 @@ export default function Header() {
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-8">
-            {getNavLinks().map((link) => (
+            {currentNavLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -145,11 +147,11 @@ export default function Header() {
               onClick={cycleViewMode}
               disabled={!canSwitchViewModes}
               className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
-                viewMode === "admin"
+                effectiveViewMode === "admin"
                   ? canSwitchViewModes
                     ? "bg-[#C27B66]/20 text-[#C27B66] hover:bg-[#C27B66]/30"
                     : "bg-[#C27B66]/20 text-[#C27B66]"
-                  : viewMode === "employee"
+                  : effectiveViewMode === "employee"
                   ? canSwitchViewModes
                     ? "bg-[#8C9A84]/20 text-[#2D3A31] hover:bg-[#8C9A84]/40"
                     : "bg-[#8C9A84]/20 text-[#2D3A31]"
@@ -204,7 +206,7 @@ export default function Header() {
       {mobileMenuOpen && (
         <div className="md:hidden absolute top-full left-0 right-0 bg-[#F9F8F4] border-b border-[#E6E2DA] shadow-lg animate-in slide-in-from-top-2 duration-300">
           <nav className="flex flex-col py-6 px-6 gap-2">
-            {getNavLinks().map((link) => (
+            {currentNavLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -229,7 +231,7 @@ export default function Header() {
                   setMobileMenuOpen(false);
                 }}
                 className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                  viewMode === "customer"
+                  effectiveViewMode === "customer"
                     ? "bg-[#2D3A31] text-white"
                     : "bg-[#DCCFC2]/50 text-[#2D3A31]"
                 }`}
@@ -244,7 +246,7 @@ export default function Header() {
                     setMobileMenuOpen(false);
                   }}
                   className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                    viewMode === "employee"
+                    effectiveViewMode === "employee"
                       ? "bg-[#8C9A84] text-white"
                       : "bg-[#8C9A84]/20 text-[#2D3A31]"
                   }`}
@@ -260,7 +262,7 @@ export default function Header() {
                     setMobileMenuOpen(false);
                   }}
                   className={`flex items-center gap-2 py-3 px-4 rounded-2xl font-medium transition-colors ${
-                    viewMode === "admin"
+                    effectiveViewMode === "admin"
                       ? "bg-[#C27B66] text-white"
                       : "bg-[#C27B66]/20 text-[#2D3A31]"
                   }`}

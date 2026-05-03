@@ -16,9 +16,9 @@ import { PageHero } from "@/components/ui/PageHero";
 import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { StatCard } from "@/components/ui/StatCard";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import SectionHeader from "@/components/ui/SectionHeader";
 import { getGenreStyle } from "@/lib/theme";
-import { apiGet } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
 
 interface LibraryStatisticsModel {
   totalTitles: number;
@@ -110,7 +110,7 @@ export default function StatisticsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGet<LibraryStatisticsModel>("/api/reports/library-statistics?range=all");
+      const data = await api.get<LibraryStatisticsModel>(apiEndpoints.reports.libraryStatistics({ range: "all" }));
       setStats(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load statistics");

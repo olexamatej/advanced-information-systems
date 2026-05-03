@@ -1,4 +1,5 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.BL.Models.Reservation;
 using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.Common.Exceptions;
@@ -11,7 +12,7 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReservationFacade
 {
-    public async Task<IEnumerable<ReservationListModel>> GetAllAsync(Guid? userId = null, ReservationState? state = null)
+    public async Task<PageResult<ReservationListModel>> GetAllAsync(ReservationListQueryModel listQuery)
     {
         if (await ReservationRules.ExpireReservationsAsync(unitOfWork, DateTime.UtcNow))
         {
@@ -20,20 +21,31 @@ public class ReservationFacade(IUnitOfWork unitOfWork, IMapper mapper) : IReserv
 
         var query = unitOfWork.GetRepository<ReservationEntity>().Get()
             .Include(r => r.Title)
+            .Include(r => r.User)
             .AsQueryable();
 
-        if (userId.HasValue)
-            query = query.Where(r => r.UserId == userId.Value);
-        if (state.HasValue)
-            query = query.Where(r => r.State == state.Value);
+        if (listQuery.UserId.HasValue)
+            query = query.Where(r => r.UserId == listQuery.UserId.Value);
+        if (listQuery.TitleId.HasValue)
+            query = query.Where(r => r.TitleId == listQuery.TitleId.Value);
+        if (listQuery.State.HasValue)
+            query = query.Where(r => r.State == listQuery.State.Value);
 
-        var entities = await query.ToListAsync();
-        return entities.Select(e =>
+        var total = await query.CountAsync();
+        var entities = await query
+            .OrderByDescending(r => r.ReservationTimeStamp)
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
+            .ToListAsync();
+        var items = entities.Select(e =>
         {
             var model = mapper.Map<ReservationListModel>(e);
             model.ExpiryDate = ReservationRules.ComputeExpiry(e);
+            model.UserName = e.User is null ? null : $"{e.User.Name} {e.User.Surname}";
+            model.UserEmail = e.User?.Email;
             return model;
-        });
+        }).ToList();
+        return PageResult<ReservationListModel>.Create(items, total, listQuery);
     }
 
     public async Task<ReservationDetailModel?> GetByIdAsync(Guid id)

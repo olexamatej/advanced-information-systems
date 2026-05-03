@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { apiGet } from "@/lib/api/fetch";
+import { libraryApi } from "@/lib/api/features";
 import { BookCard } from "./BookCard";
-import { Book, TitleListItemDto, mapTitleToBook } from "../types";
+import { Book, mapTitleToBook } from "../types";
 
 export function BookList() {
   const [books, setBooks] = useState<Book[]>([]);
@@ -14,7 +14,7 @@ export function BookList() {
   useEffect(() => {
     let active = true;
 
-    apiGet<TitleListItemDto[]>("/api/catalog/titles")
+    libraryApi.catalog.listTitles()
       .then((data) => {
         if (!active) {
           return;

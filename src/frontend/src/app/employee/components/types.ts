@@ -1,11 +1,3 @@
-export interface BorrowWithDetails {
-  id: string;
-  userName: string;
-  userEmail: string;
-  titleName: string;
-  copyId: string;
-  borrowState: string;
-  returnState: string | null;
-  dueDate: string;
-  borrowTimeStamp: string;
-}
+import type { BorrowList } from "@/lib/api/types";
+
+export type BorrowWithDetails = BorrowList;

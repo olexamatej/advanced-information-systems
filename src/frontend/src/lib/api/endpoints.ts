@@ -1,5 +1,7 @@
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5156";
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  process.env.API_BASE_URL ??
+  "http://localhost:5156";
 
 export const API_PREFIX = "/api";
 
@@ -171,9 +173,9 @@ export const apiEndpoints = {
     summary: `${API_PREFIX}/account/summary`,
     borrows: (query?: Pick<BorrowListQuery, "state" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/account/borrows`, query),
-    reservations: (query?: Pick<ReservationListQuery, "state">) =>
+    reservations: (query?: Pick<ReservationListQuery, "state" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/account/reservations`, query),
-    fines: (query?: Pick<FineListQuery, "paid" | "type">) =>
+    fines: (query?: Pick<FineListQuery, "paid" | "type" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/account/fines`, query),
     payFines: `${API_PREFIX}/account/fines/pay`,
   },
@@ -217,14 +219,14 @@ export const apiEndpoints = {
     create: `${API_PREFIX}/users`,
     detail: (userId: PathParam) => `${API_PREFIX}/users/${pathParam(userId)}`,
     update: (userId: PathParam) => `${API_PREFIX}/users/${pathParam(userId)}`,
-    borrows: (userId: PathParam, query?: Pick<BorrowListQuery, "state">) =>
+    borrows: (userId: PathParam, query?: Pick<BorrowListQuery, "state" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/users/${pathParam(userId)}/borrows`, query),
     reservations: (
       userId: PathParam,
-      query?: Pick<ReservationListQuery, "state">,
+      query?: Pick<ReservationListQuery, "state" | "page" | "pageSize">,
     ) =>
       withQuery(`${API_PREFIX}/users/${pathParam(userId)}/reservations`, query),
-    fines: (userId: PathParam, query?: Pick<FineListQuery, "paid" | "type">) =>
+    fines: (userId: PathParam, query?: Pick<FineListQuery, "paid" | "type" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/users/${pathParam(userId)}/fines`, query),
     ban: (userId: PathParam) => `${API_PREFIX}/users/${pathParam(userId)}/ban`,
     unban: (userId: PathParam) =>
@@ -244,7 +246,7 @@ export const apiEndpoints = {
   },
 
   authors: {
-    list: `${API_PREFIX}/authors`,
+    list: (query?: PageQuery) => withQuery(`${API_PREFIX}/authors`, query),
     create: `${API_PREFIX}/authors`,
     detail: (authorId: PathParam) =>
       `${API_PREFIX}/authors/${pathParam(authorId)}`,

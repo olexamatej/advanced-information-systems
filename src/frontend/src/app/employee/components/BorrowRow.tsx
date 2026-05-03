@@ -10,11 +10,15 @@ interface BorrowRowProps {
 }
 
 export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
-  const isOverdue =
-    borrow.borrowState === "Active" && new Date(borrow.dueDate) < new Date();
+  const isOverdue = borrow.isOverdue;
   const daysRemaining = Math.ceil(
     (new Date(borrow.dueDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
   );
+
+  const titleName = borrow.titleName ?? "Unknown Title";
+  const copyId = borrow.copyEvidenceIdentifier?.slice(-8) ?? borrow.physicalCopyId.slice(0, 8) ?? "—";
+  const userName = borrow.userName ?? "Unknown User";
+  const userEmail = borrow.userEmail ?? "";
 
   return (
     <div
@@ -34,9 +38,9 @@ export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
               )}
             </div>
             <h3 className="font-[family-name:var(--font-heading)] font-semibold text-[#2D3A31] mb-1">
-              {borrow.titleName}
+              {titleName}
             </h3>
-            <p className="text-sm text-[#A89F91]">Physical copy: {borrow.copyId}</p>
+            <p className="text-sm text-[#A89F91]">Physical copy: {copyId}</p>
           </div>
 
           <div className="flex items-center gap-3 lg:w-48">
@@ -44,8 +48,8 @@ export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
               <User className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
             </div>
             <div className="min-w-0">
-              <p className="font-medium text-[#2D3A31] text-sm truncate">{borrow.userName}</p>
-              <p className="text-xs text-[#A89F91] truncate">{borrow.userEmail}</p>
+              <p className="font-medium text-[#2D3A31] text-sm truncate">{userName}</p>
+              <p className="text-xs text-[#A89F91] truncate">{userEmail}</p>
             </div>
           </div>
 
@@ -77,7 +81,7 @@ export function BorrowRow({ borrow, onReturn }: BorrowRowProps) {
               <div className="flex items-center gap-2 px-5 py-2.5 bg-[#8C9A84]/10 text-[#8C9A84] rounded-full text-sm font-medium">
                 <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
                 Returned
-                {borrow.returnState && <span className="text-[#A89F91]">({borrow.returnState})</span>}
+                {borrow.returnState !== "NotReturned" && <span className="text-[#A89F91]">({borrow.returnState})</span>}
               </div>
             )}
           </div>

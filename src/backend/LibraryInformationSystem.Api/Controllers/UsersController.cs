@@ -1,5 +1,8 @@
 using LibraryInformationSystem.Api.Auth;
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.Borrow;
+using LibraryInformationSystem.BL.Models.Fine;
+using LibraryInformationSystem.BL.Models.Reservation;
 using LibraryInformationSystem.BL.Models.User;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +19,8 @@ public class UsersController(
     IFineFacade fineFacade) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? search)
-        => Ok(await facade.GetAllAsync(search));
+    public async Task<IActionResult> GetAll([FromQuery] UserListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [Authorize(Roles = Roles.Admin)]
     [HttpPost]
@@ -38,6 +41,8 @@ public class UsersController(
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UserUpdateModel model)
     {
+        if (model.Id == Guid.Empty)
+            model.Id = id;
         if (id != model.Id) return BadRequest("Route id does not match body id.");
         var updated = await facade.UpdateAsync(model);
         return Ok(updated);
@@ -57,10 +62,12 @@ public class UsersController(
     [HttpPut("{id:guid}/roles")]
     public async Task<IActionResult> UpdateRole(Guid id, [FromBody] UserRoleUpdateModel model)
     {
+        if (model.UserId == Guid.Empty)
+            model.UserId = id;
         if (id != model.UserId) return BadRequest("Route id does not match body UserId.");
 
         var validRoles = new[] { Roles.Admin, Roles.Employee, Roles.Customer };
-        if (!validRoles.Contains(model.Role))
+        if (model.RoleNames.Count == 0 || model.RoleNames.Any(role => !validRoles.Contains(role)))
             return BadRequest($"Invalid role. Must be one of: {string.Join(", ", validRoles)}.");
 
         var updated = await facade.UpdateRoleAsync(model);
@@ -68,14 +75,23 @@ public class UsersController(
     }
 
     [HttpGet("{id:guid}/borrows")]
-    public async Task<IActionResult> GetBorrows(Guid id)
-        => Ok(await borrowFacade.GetAllAsync(userId: id));
+    public async Task<IActionResult> GetBorrows(Guid id, [FromQuery] BorrowListQueryModel query)
+    {
+        query.UserId = id;
+        return Ok(await borrowFacade.GetAllAsync(query));
+    }
 
     [HttpGet("{id:guid}/reservations")]
-    public async Task<IActionResult> GetReservations(Guid id)
-        => Ok(await reservationFacade.GetAllAsync(userId: id));
+    public async Task<IActionResult> GetReservations(Guid id, [FromQuery] ReservationListQueryModel query)
+    {
+        query.UserId = id;
+        return Ok(await reservationFacade.GetAllAsync(query));
+    }
 
     [HttpGet("{id:guid}/fines")]
-    public async Task<IActionResult> GetFines(Guid id)
-        => Ok(await fineFacade.GetAllAsync(userId: id));
+    public async Task<IActionResult> GetFines(Guid id, [FromQuery] FineListQueryModel query)
+    {
+        query.UserId = id;
+        return Ok(await fineFacade.GetAllAsync(query));
+    }
 }

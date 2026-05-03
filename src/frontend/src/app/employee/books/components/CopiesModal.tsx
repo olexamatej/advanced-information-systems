@@ -3,22 +3,14 @@
 import { useEffect, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import type { PhysicalCopyDetail } from "@/lib/api/types";
 import { TitleWithStats } from "./types";
-
-interface CopyDto {
-  id: string;
-  evidenceIdentifier: string;
-  titleId: string;
-  titleName?: string;
-  state: "Available" | "Borrowed" | "Reserved" | "Lost" | "Damaged";
-  purchaseDate: string;
-}
 
 interface CopiesModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: TitleWithStats | null;
-  copies: CopyDto[];
+  copies: PhysicalCopyDetail[];
   onAddCopy: (titleId: string, purchaseDate: string) => void;
   onDeleteCopy: (copyId: string) => void;
 }
@@ -27,7 +19,7 @@ function getTodayDateValue() {
   return new Date().toISOString().split("T")[0];
 }
 
-function stateBadgeClass(state: CopyDto["state"]) {
+function stateBadgeClass(state: PhysicalCopyDetail["state"]) {
   switch (state) {
     case "Available":
       return "bg-green-100 text-green-700";
@@ -51,7 +43,7 @@ export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onDelet
     if (isOpen) {
       setPurchaseDate(getTodayDateValue());
     }
-  }, [isOpen, title?.id]);
+  }, [isOpen]);
 
   if (!title) return null;
 

@@ -12,8 +12,8 @@ namespace LibraryInformationSystem.Api.Controllers;
 public class FinesController(IFineFacade facade) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Guid? userId, [FromQuery] bool? paid)
-        => Ok(await facade.GetAllAsync(userId, paid));
+    public async Task<IActionResult> GetAll([FromQuery] FineListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
@@ -33,6 +33,8 @@ public class FinesController(IFineFacade facade) : ControllerBase
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] FineUpdateModel model)
     {
+        if (model.Id == Guid.Empty)
+            model.Id = id;
         if (id != model.Id) return BadRequest("Route id does not match body id.");
         var updated = await facade.UpdateAsync(model);
         return Ok(updated);

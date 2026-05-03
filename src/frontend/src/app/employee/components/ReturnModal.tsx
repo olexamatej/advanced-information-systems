@@ -43,11 +43,11 @@ export function ReturnModal({ isOpen, onClose, borrow, onSubmit }: ReturnModalPr
       <div className="bg-[#F9F8F4] rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-3">
           <Book className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-          <span className="font-medium text-[#2D3A31]">{borrow.titleName}</span>
+          <span className="font-medium text-[#2D3A31]">{borrow.titleName ?? "Unknown Title"}</span>
         </div>
         <div className="flex items-center gap-3">
           <User className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-          <span className="text-[#2D3A31]">{borrow.userName}</span>
+          <span className="text-[#2D3A31]">{borrow.userName ?? "Unknown User"}</span>
         </div>
         <div className="flex items-center gap-3">
           <Calendar className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />

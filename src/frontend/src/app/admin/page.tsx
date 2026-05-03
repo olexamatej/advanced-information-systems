@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiGet } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
 import {
   Shield,
   Users,
@@ -40,7 +41,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    apiGet<AdminDashboardDto>("/api/reports/admin-dashboard")
+    api.get<AdminDashboardDto>(apiEndpoints.reports.adminDashboard)
       .then((data) => {
         if (!cancelled) {
           setStats(data);

@@ -3,24 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { ModalForm } from "@/components/ui/Modal";
-import { apiGet } from "@/lib/api/fetch";
-import { AuthorDto, TitleWithStats } from "./types";
-
-interface TitleDetailDto {
-  id: string;
-  titleName: string;
-  description?: string;
-  publicationDate: string;
-  pages: number;
-  genre: string;
-  coverImage?: string;
-  type: "Book" | "Magazine";
-  isbn?: string;
-  issn?: string;
-  authors: AuthorDto[];
-  totalCopies: number;
-  availableCopies: number;
-}
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import type { TitleDetail, AuthorList } from "@/lib/api/types";
+import { TitleWithStats } from "./types";
 
 interface BookPayload {
   id?: string;
@@ -40,7 +26,7 @@ interface BookModalProps {
   isOpen: boolean;
   onClose: () => void;
   book: TitleWithStats | null;
-  authors: AuthorDto[];
+  authors: AuthorList[];
   onSave: (payload: BookPayload) => Promise<void>;
 }
 
@@ -67,7 +53,7 @@ export function BookModal({ isOpen, onClose, book, authors, onSave }: BookModalP
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    apiGet<{ genres: string[] }>("/api/catalog/meta")
+    api.get<{ genres: string[] }>(apiEndpoints.catalog.meta)
       .then((meta) => {
         setGenres(meta.genres);
       })
@@ -82,7 +68,7 @@ export function BookModal({ isOpen, onClose, book, authors, onSave }: BookModalP
     setAuthorSearchQuery("");
     if (book) {
       setLoading(true);
-      apiGet<TitleDetailDto>(`/api/inventory/titles/${book.id}`)
+      api.get<TitleDetail>(apiEndpoints.inventory.title(book.id))
         .then((detail) => {
           setFormData({
             type: detail.type.toLowerCase() as "book" | "magazine",

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiGet, apiPatch, apiPost, apiPut } from "@/lib/api/fetch";
 import {
   Users,
   Plus,
@@ -19,38 +18,14 @@ import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import { ModalForm } from "@/components/ui/Modal";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { UserList, BorrowList, FineList } from "@/lib/api/types";
 
 type Guid = string;
 
-interface UserDto {
-  id: Guid;
-  name: string;
-  surname: string;
-  email: string | null;
-  userBanned: boolean;
-  roles: string[];
-}
-
-interface BorrowDto {
-  id: Guid;
-  userId: Guid;
-  dueDate: string;
-  borrowState: string;
-}
-
-interface FineDto {
-  id: Guid;
-  borrowId: Guid;
-  userId: Guid;
-  amount: number;
-  paid: boolean;
-}
-
-interface UserWithStatsDto extends UserDto {
-  activeBorrows: number;
-  totalBorrows: number;
-  overdueBorrows: number;
-  unpaidFines: number;
+interface UserWithStatsDto extends UserList {
   unpaidAmount: number;
 }
 
@@ -78,7 +53,7 @@ function normalizeRoles(roles: string[]) {
   return roles.length > 0 ? roles : ["Customer"];
 }
 
-function getPrimaryRole(user: Pick<UserDto, "roles">) {
+function getPrimaryRole(user: Pick<UserList, "roles">) {
   return normalizeRoles(user.roles)[0];
 }
 
@@ -204,9 +179,9 @@ export default function AdminUserManagementPage() {
     try {
       setLoading(true);
       const [usersData, borrowsData, finesData] = await Promise.all([
-        apiGet<UserDto[]>("/api/users"),
-        apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<FineDto[]>("/api/fines"),
+        libraryApi.users.list(),
+        libraryApi.borrows.list(),
+        libraryApi.fines.list(),
       ]);
 
       const mappedUsers = usersData.map((user) => {
@@ -238,7 +213,7 @@ export default function AdminUserManagementPage() {
 
   const fetchRoles = useCallback(async () => {
     try {
-      const data = await apiGet<RoleDto[]>("/api/roles");
+      const data = await api.get<RoleDto[]>(apiEndpoints.roles.list);
       setRoles(data);
 
       const defaultRole = data.find((role) => role.name === "Customer")?.name ?? data[0]?.name ?? "Customer";
@@ -301,7 +276,7 @@ export default function AdminUserManagementPage() {
 
   const handleCreateUser = async () => {
     try {
-      const created = await apiPost<UserDto>("/api/users", {
+      const created = await api.post<UserList>(apiEndpoints.users.create, {
         name: newUser.name,
         surname: newUser.surname,
         email: newUser.email,
@@ -309,7 +284,7 @@ export default function AdminUserManagementPage() {
       });
 
       if (newUser.role !== "Customer") {
-        await apiPut<UserDto>(`/api/users/${created.id}/roles`, {
+        await api.put<UserList>(apiEndpoints.users.roles(created.id), {
           userId: created.id,
           role: newUser.role,
         });
@@ -327,7 +302,7 @@ export default function AdminUserManagementPage() {
     if (!selectedUser || !editUser) return;
 
     try {
-      await apiPatch<UserDto>(`/api/users/${selectedUser.id}`, {
+      await api.patch<UserList>(apiEndpoints.users.update(selectedUser.id), {
         id: editUser.id,
         name: editUser.name,
         surname: editUser.surname,
@@ -336,15 +311,15 @@ export default function AdminUserManagementPage() {
 
       const currentRole = getPrimaryRole(selectedUser);
       if (editUser.role !== currentRole) {
-        await apiPut<UserDto>(`/api/users/${selectedUser.id}/roles`, {
+        await api.put<UserList>(apiEndpoints.users.roles(selectedUser.id), {
           userId: selectedUser.id,
           role: editUser.role,
         });
       }
 
       if (editUser.userBanned !== selectedUser.userBanned) {
-        await apiPost<UserDto>(
-          `/api/users/${selectedUser.id}/${editUser.userBanned ? "ban" : "unban"}`,
+        await api.post<UserList>(
+          editUser.userBanned ? apiEndpoints.users.ban(selectedUser.id) : apiEndpoints.users.unban(selectedUser.id),
         );
       }
 

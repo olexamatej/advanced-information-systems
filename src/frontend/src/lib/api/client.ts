@@ -1,3 +1,5 @@
+import { apiUrl } from "./endpoints";
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -8,30 +10,44 @@ export class ApiError extends Error {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-    ...init,
-  });
-
-  if (!res.ok) {
-    let errors: string[] = [`HTTP ${res.status}`];
-    try {
-      const body = await res.json();
-      if (body.errors) {
-        errors = Array.isArray(body.errors) ? body.errors : [String(body.errors)];
-      }
-    } catch {
-      // ignore parse errors
-    }
-    throw new ApiError(res.status, errors);
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...init?.headers,
+      },
+      ...init,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      ["Could not reach the API server. Make sure the frontend and backend are running."],
+    );
   }
 
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+
+  let body: unknown;
+  const text = await res.text();
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const errors =
+      (body as { errors?: string[] } | null)?.errors ??
+      ((body as { message?: string } | null)?.message
+        ? [(body as { message: string }).message]
+        : []);
+    throw new ApiError(res.status, errors.length ? errors : [`HTTP ${res.status}`]);
+  }
+
+  return body as T;
 }
 
 export const api = {

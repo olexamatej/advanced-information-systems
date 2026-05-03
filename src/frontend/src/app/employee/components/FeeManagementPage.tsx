@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { apiGet, apiPatch, apiPost } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
 import { useAuth } from "@/lib/auth";
 import { DollarSign, Briefcase, CheckCircle, Ban, Edit, AlertCircle } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
@@ -148,10 +150,10 @@ export function FeeManagementPage() {
     try {
       setLoading(true);
       const [finesData, usersData, borrowsData, copiesData] = await Promise.all([
-        apiGet<FineDto[]>("/api/fines"),
-        apiGet<UserDto[]>("/api/users"),
-        apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<CopyDto[]>("/api/inventory/copies"),
+        libraryApi.fines.list(),
+        libraryApi.users.list(),
+        libraryApi.borrows.list(),
+        libraryApi.inventory.listCopies(),
       ]);
 
       const detailedFines = finesData.map((fine) => {
@@ -218,7 +220,7 @@ export function FeeManagementPage() {
     if (!selectedFine) return;
 
     try {
-      await apiPatch<FineDto>(`/api/fines/${selectedFine.id}`, {
+      await api.patch<FineDto>(apiEndpoints.fines.update(selectedFine.id), {
         id: selectedFine.id,
         amount: parseFloat(editAmount),
         description: selectedFine.description,
@@ -234,7 +236,7 @@ export function FeeManagementPage() {
     if (!selectedFine) return;
 
     try {
-      await apiPost<FineDto>(`/api/fines/${selectedFine.id}/waive`, { reason: waiveReason });
+      await api.post<FineDto>(apiEndpoints.fines.waive(selectedFine.id), { reason: waiveReason });
       setIsWaiveOpen(false);
       await fetchFines();
     } catch (err) {

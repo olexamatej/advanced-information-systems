@@ -122,17 +122,6 @@ export interface BorrowDetail {
   physicalCopy: PhysicalCopyDetail | null;
 }
 
-export interface ReservationList {
-  id: string;
-  userId: string;
-  titleId: string;
-  titleName: string | null;
-  userName: string | null;
-  userEmail: string | null;
-  reservationTimeStamp: string;
-  state: "Active" | "Fulfilled" | "Cancelled" | "Expired";
-}
-
 export interface FineList {
   id: string;
   borrowId: string;

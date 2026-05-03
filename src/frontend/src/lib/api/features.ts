@@ -89,7 +89,7 @@ export const libraryApi = {
       fetchFirstPage<PhysicalCopyDetail>(apiEndpoints.inventory.titleCopies(titleId), 100),
   },
   authors: {
-    list: () => fetchAllPages<AuthorList>(apiEndpoints.authors.list()),
+    list: () => fetchFirstPage<AuthorList>(apiEndpoints.authors.list(), 100),
   },
   borrows: {
     list: (query?: BorrowListQuery) =>

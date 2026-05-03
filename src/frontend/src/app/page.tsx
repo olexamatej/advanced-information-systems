@@ -129,7 +129,7 @@ export default function HomePage() {
             {titles.map((t) => (
               <Link
                 key={t.id}
-                href={`/catalog/${t.id}`}
+                href={`/catalog/${encodeURIComponent(t.id)}`}
                 className="group block overflow-hidden bg-white rounded-2xl border border-[#E6E2DA] hover:border-[#8C9A84]/50 transition-all duration-300"
               >
                 <TitleCoverArtwork

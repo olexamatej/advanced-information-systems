@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export interface UserDetail {
   id: string;
@@ -38,12 +38,15 @@ export function useAuth() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const requestRef = useRef(0);
 
   const refresh = async () => {
+    const currentRequest = ++requestRef.current;
     try {
       const res = await fetch("/api/auth/me", {
         credentials: "include",
       });
+      if (currentRequest !== requestRef.current) return;
       if (res.ok) {
         const data = await res.json();
         setUser(data);
@@ -51,15 +54,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
       }
     } catch {
-      setUser(null);
+      if (currentRequest === requestRef.current) {
+        setUser(null);
+      }
     }
   };
 
   useEffect(() => {
-    refresh().finally(() => setLoading(false));
+    let cancelled = false;
+    refresh().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const login = async (email: string, password: string, rememberMe: boolean) => {
+    const currentRequest = ++requestRef.current;
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -83,10 +95,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const data = await res.json();
-    setUser(data);
+    if (currentRequest === requestRef.current) {
+      setUser(data);
+    }
   };
 
   const register = async (data: RegisterData) => {
+    const currentRequest = ++requestRef.current;
     const res = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -110,10 +125,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const userData = await res.json();
-    setUser(userData);
+    if (currentRequest === requestRef.current) {
+      setUser(userData);
+    }
   };
 
   const logout = async () => {
+    ++requestRef.current;
     await fetch("/api/auth/logout", {
       method: "POST",
       credentials: "include",

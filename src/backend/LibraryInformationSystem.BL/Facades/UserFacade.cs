@@ -175,45 +175,47 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
     {
         var now = DateTime.UtcNow;
 
-        var activeBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
+        var activeBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId) && b.BorrowState == BorrowState.Active)
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var totalBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
+        var totalBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId))
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var overdueBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
+        var overdueBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId) && b.BorrowState == BorrowState.Active && b.DueDate < now)
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var activeReservations = await unitOfWork.GetRepository<ReservationEntity>().Get()
+        var activeReservationsTask = unitOfWork.GetRepository<ReservationEntity>().Get()
             .Where(r => userIds.Contains(r.UserId) && r.State == ReservationState.Active)
             .GroupBy(r => r.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var unpaidFines = await unitOfWork.GetRepository<FineEntity>().Get()
+        var unpaidFinesTask = unitOfWork.GetRepository<FineEntity>().Get()
             .Where(f => userIds.Contains(f.UserId) && !f.Paid)
             .GroupBy(f => f.UserId)
             .Select(g => new { UserId = g.Key, Total = g.Sum(f => (double?)f.Amount) ?? 0 })
             .ToDictionaryAsync(x => x.UserId, x => x.Total);
 
+        await Task.WhenAll(activeBorrowsTask, totalBorrowsTask, overdueBorrowsTask, activeReservationsTask, unpaidFinesTask);
+
         var map = new Dictionary<Guid, UserStats>();
         foreach (var id in userIds)
         {
             map[id] = new UserStats(
-                activeBorrows.GetValueOrDefault(id),
-                totalBorrows.GetValueOrDefault(id),
-                overdueBorrows.GetValueOrDefault(id),
-                activeReservations.GetValueOrDefault(id),
-                unpaidFines.GetValueOrDefault(id)
+                activeBorrowsTask.Result.GetValueOrDefault(id),
+                totalBorrowsTask.Result.GetValueOrDefault(id),
+                overdueBorrowsTask.Result.GetValueOrDefault(id),
+                activeReservationsTask.Result.GetValueOrDefault(id),
+                unpaidFinesTask.Result.GetValueOrDefault(id)
             );
         }
         return map;

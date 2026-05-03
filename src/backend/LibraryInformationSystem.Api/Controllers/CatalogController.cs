@@ -14,6 +14,7 @@ public class CatalogController(ITitleFacade facade) : ControllerBase
     public IActionResult GetMeta() => Ok(new CatalogMetaModel
     {
         Genres = Enum.GetNames<Genre>().ToList(),
+        Types = ["Book", "Magazine"],
     });
 
     [HttpGet]

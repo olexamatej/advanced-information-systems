@@ -14,7 +14,7 @@ public class TitleMapperProfile : IRegister
             .Map(dest => dest.Type, src => src is BookEntity ? "Book" : "Magazine")
             .Map(dest => dest.Isbn, src => src is BookEntity ? ((BookEntity)src).Isbn : null)
             .Map(dest => dest.Issn, src => src is MagazineEntity ? ((MagazineEntity)src).Issn : null)
-            .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count)
+            .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count(c => c.State != Common.Enums.PhysicalCopyState.Lost))
             .Ignore(dest => dest.AvailableCopies); // computed in facade
 
         config.NewConfig<TitleEntity, TitleDetailModel>()
@@ -23,7 +23,7 @@ public class TitleMapperProfile : IRegister
             .Map(dest => dest.Type, src => src is BookEntity ? "Book" : "Magazine")
             .Map(dest => dest.Isbn, src => src is BookEntity ? ((BookEntity)src).Isbn : null)
             .Map(dest => dest.Issn, src => src is MagazineEntity ? ((MagazineEntity)src).Issn : null)
-            .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count)
+            .Map(dest => dest.TotalCopies, src => src.PhysicalCopies.Count(c => c.State != Common.Enums.PhysicalCopyState.Lost))
             .Ignore(dest => dest.AvailableCopies); // computed in facade
         
         // Cover image relation is handled manually in the facade from either file id or plain URL.

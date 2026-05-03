@@ -8,7 +8,6 @@ import {
   Users,
   Library,
   DollarSign,
-  Star,
   PieChart,
   Activity,
 } from "lucide-react";
@@ -27,7 +26,6 @@ interface LibraryStatisticsModel {
   totalCopies: number;
   availableCopies: number;
   borrowedCopies: number;
-  reservedCopies: number;
   damagedCopies: number;
   lostCopies: number;
   totalUsers: number;
@@ -36,6 +34,7 @@ interface LibraryStatisticsModel {
   totalBorrows: number;
   activeBorrows: number;
   overdueBorrows: number;
+  activeReservations: number;
   totalFines: number;
   unpaidFinesCount: number;
   totalUnpaidAmount: number;
@@ -177,7 +176,7 @@ export default function StatisticsPage() {
             <StatCard title="Total Titles" value={stats.totalTitles} subtitle={`${stats.totalBooks} books, ${stats.totalMagazines} periodicals`} icon={Library} />
             <StatCard title="Total Copies" value={stats.totalCopies} subtitle={`${stats.availableCopies} available, ${stats.borrowedCopies} borrowed`} icon={BookOpen} iconBgColor="bg-[#DCCFC2]/30" />
             <StatCard title="Active Users" value={stats.activeUsers} subtitle={`${stats.bannedUsers} banned`} icon={Users} iconBgColor="bg-[#A89F91]/20" />
-            <StatCard title="Active Borrows" value={stats.activeBorrows} subtitle={`${stats.overdueBorrows} overdue`} icon={Activity} iconBgColor="bg-[#C27B66]/10" />
+            <StatCard title="Reservations" value={stats.activeReservations} subtitle={`${stats.activeBorrows} active borrows, ${stats.overdueBorrows} overdue`} icon={Activity} iconBgColor="bg-[#C27B66]/10" />
           </div>
         </section>
 
@@ -192,9 +191,9 @@ export default function StatisticsPage() {
                 <div className="space-y-4">
                   <ProgressBar label="Available" value={stats.availableCopies} max={stats.totalCopies} color="bg-green-500" />
                   <ProgressBar label="Borrowed" value={stats.borrowedCopies} max={stats.totalCopies} />
-                  <ProgressBar label="Reserved" value={stats.reservedCopies} max={stats.totalCopies} color="bg-yellow-500" />
+                  <ProgressBar label="Reservations" value={stats.activeReservations} max={Math.max(stats.totalCopies, stats.activeReservations)} color="bg-yellow-400" />
                   <ProgressBar label="Damaged" value={stats.damagedCopies} max={stats.totalCopies} color="bg-orange-500" />
-                  <ProgressBar label="Lost" value={stats.lostCopies} max={stats.totalCopies} color="bg-red-500" />
+                  <ProgressBar label="Lost" value={stats.lostCopies} max={stats.totalCopies + stats.lostCopies} color="bg-red-500" />
                 </div>
                 <div className="flex flex-col justify-center">
                   <div className="grid grid-cols-2 gap-4 text-center">
@@ -219,7 +218,7 @@ export default function StatisticsPage() {
               <div className="space-y-3">
                 {mostBorrowed.map((item, index) => (
                   <TopItemRow
-                    key={item.titleId}
+                    key={`${item.titleId}-${index}`}
                     rank={index + 1}
                     title={item.titleName}
                     subtitle={item.type}
@@ -237,7 +236,7 @@ export default function StatisticsPage() {
               <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold text-[#2D3A31] mb-6">Genre Distribution</h3>
               <div className="space-y-3">
                 {genreData.map((item) => {
-                  const style = getGenreStyle(item.genre as any);
+                  const style = getGenreStyle(item.genre);
                   return (
                     <div key={item.genre} className="flex items-center gap-3">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: style.color }} />

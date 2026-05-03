@@ -40,14 +40,14 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             };
 
         if (listQuery.AvailableOnly == true)
-            query = query.Where(t => t.PhysicalCopies.Any(c => c.State == PhysicalCopyState.Available));
+            query = query.Where(t => t.PhysicalCopies.Any(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved));
 
         query = (listQuery.Sort, listQuery.Direction?.Equals("desc", StringComparison.OrdinalIgnoreCase) == true) switch
         {
             ("publicationDate", true) => query.OrderByDescending(t => t.PublicationDate),
             ("publicationDate", false) => query.OrderBy(t => t.PublicationDate),
-            ("availableCopies", true) => query.OrderByDescending(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available)),
-            ("availableCopies", false) => query.OrderBy(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available)),
+            ("availableCopies", true) => query.OrderByDescending(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved)),
+            ("availableCopies", false) => query.OrderBy(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved)),
             ("titleName", true) => query.OrderByDescending(t => t.TitleName),
             _ => query.OrderBy(t => t.TitleName),
         };
@@ -65,7 +65,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
             .Select(g => new
             {
                 TitleId = g.Key,
-                Total = g.Count(),
+                Total = g.Count(c => c.State != PhysicalCopyState.Lost),
                 AvailableOrReserved = g.Count(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved),
             })
             .ToDictionaryAsync(x => x.TitleId);
@@ -111,7 +111,7 @@ public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
         return new TitleAvailabilityModel
         {
             TitleId = entity.Id,
-            TotalCopies = entity.PhysicalCopies.Count,
+            TotalCopies = entity.PhysicalCopies.Count(c => c.State != PhysicalCopyState.Lost),
             AvailableCopies = ReservationRules.CountAvailableCopies(entity, activeReservationCount),
         };
     }

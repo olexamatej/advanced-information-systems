@@ -119,6 +119,54 @@ function getBorrowTimingInfo(borrow: BorrowList) {
   };
 }
 
+function getReservationTimingInfo(reservation: ReservationList) {
+  if (!reservation.expiryDate) {
+    return {
+      isExpired: false,
+      label: "No expiry date",
+    };
+  }
+
+  const expiryDate = new Date(reservation.expiryDate);
+  const now = new Date();
+
+  if (Number.isNaN(expiryDate.getTime())) {
+    return {
+      isExpired: false,
+      label: "Expiry date unavailable",
+    };
+  }
+
+  const diffMs = expiryDate.getTime() - now.getTime();
+  const isExpired = diffMs < 0;
+  const absMs = Math.abs(diffMs);
+  const msPerHour = 1000 * 60 * 60;
+  const msPerDay = msPerHour * 24;
+  const days = Math.floor(absMs / msPerDay);
+  const hours = Math.ceil((absMs % msPerDay) / msPerHour);
+
+  if (isExpired) {
+    const overdueDays = Math.max(1, Math.ceil(absMs / msPerDay));
+    return {
+      isExpired: true,
+      label: `${overdueDays} day${overdueDays === 1 ? "" : "s"} expired`,
+    };
+  }
+
+  if (days === 0) {
+    const remainingHours = Math.max(1, hours);
+    return {
+      isExpired: false,
+      label: `${remainingHours} hour${remainingHours === 1 ? "" : "s"} remaining`,
+    };
+  }
+
+  return {
+    isExpired: false,
+    label: `${days} day${days === 1 ? "" : "s"}${hours > 0 ? ` ${hours} hour${hours === 1 ? "" : "s"}` : ""} remaining`,
+  };
+}
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof ApiError || error instanceof Error) {
     return error.message || fallback;
@@ -659,29 +707,46 @@ export default function AccountPage() {
               />
             ) : (
               <div className="bg-white rounded-3xl border border-[#E6E2DA] overflow-hidden">
-                {reservations.map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="font-medium text-[#2D3A31]">
-                        {r.titleName || "Unknown Title"}
-                      </p>
-                      <p className="text-sm text-[#A89F91]">
-                        {r.state}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleCancel(r.id)}
-                      disabled={cancelingId === r.id}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#2D3A31] hover:bg-[#C27B66]/10 hover:text-[#C27B66] hover:border-[#C27B66]/30 transition-all duration-300 disabled:opacity-50"
+                {reservations.map((r) => {
+                  const timing = getReservationTimingInfo(r);
+
+                  return (
+                    <div
+                      key={r.id}
+                      className="p-6 border-b border-[#E6E2DA] last:border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
-                      <X className="w-4 h-4" />
-                      {cancelingId === r.id ? "Canceling..." : "Cancel"}
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="font-medium text-[#2D3A31]">
+                            {r.titleName || "Unknown Title"}
+                          </p>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                              timing.isExpired
+                                ? "bg-[#C27B66]/10 text-[#C27B66]"
+                                : "bg-[#8C9A84]/10 text-[#2D3A31]"
+                            }`}
+                          >
+                            <Clock3 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            {timing.label}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-[#A89F91]">
+                          {r.state}
+                          {r.expiryDate ? ` · Expires ${formatDate(r.expiryDate)}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleCancel(r.id)}
+                        disabled={cancelingId === r.id}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6E2DA] text-sm text-[#2D3A31] hover:bg-[#C27B66]/10 hover:text-[#C27B66] hover:border-[#C27B66]/30 transition-all duration-300 disabled:opacity-50"
+                      >
+                        <X className="w-4 h-4" />
+                        {cancelingId === r.id ? "Canceling..." : "Cancel"}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

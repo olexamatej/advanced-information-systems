@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8"/>
+    <title>Projekt PIS</title>
+    <style type="text/css">
+    	table { border-collapse: collapse; }
+    	td, th { border: 1px solid black; padding: 0.3em 0.5em; text-align: left; }
+    	dt { font-weight: bold; margin-top: 0.5em; }
+    </style>
+</head>
+<body>
+
+<h1>Návrh informačného systému knižnice</h1>
+
+<!-- Editujte jména a maily autorů a jejich činnost -->
+<dl>
+	<dt>Autoři</dt>
+	<dd>Matej Olexa
+	    <a href="mailto:xolexa03@stud.fit.vutbr.cz">xolexa03@stud.fit.vutbr.cz</a> -
+		uživatelské rozhraní (katalog, rezervace, profil, administrace), návrh a tvorba backendového API,
+		integrace mezi frontendem a backendem, projektová dokumentace
+	</dd>
+	<dd>Dominik Sajko
+	    <a href="mailto:xsajko01@stud.fit.vutbr.cz">xsajko01@stud.fit.vutbr.cz</a> - 
+		výpůjčky a vracení exemplářů, rezervační systém, správa pokut a čtenářských účtů,
+		administrace uživatelů a rolí, správa knihovního fondu, registrace a testovací data
+	</dd>
+	<dd>Lukáš Horina
+	    <a href="mailto:xhorin08@stud.fit.vutbr.cz">xhorin08@stud.fit.vutbr.cz</a> - 
+		návrh a implementace datové vrstvy, business logika a fasády, backendová architektura,
+		infrastruktura a nasazení, propojení frontendu s backendem
+	</dd>
+</dl>
+
+<!-- uživatelské účty -->
+<h2>Uživatelé systému pro testování</h2>
+<p>Uveďte prosím existující zástupce <strong>všech rolí uživatelů</strong>.</p>
+<table>
+<tr><th>Login</th><th>Heslo</th><th>Role</th></tr>
+<tr><td>carol@library.test</td><td>Pass_word_123!</td><td>Administrátor</td></tr>
+<tr><td>bob@library.test</td><td>Pass_word_123!</td><td>Zaměstnanec</td></tr>
+<tr><td>alice@library.test</td><td>Pass_word_123!</td><td>Čtenář</td></tr>
+</table>
+
+<h2>Postup instalace</h2>
+<ol>
+    <li>Zkopírujte příklady prostředí: <code>cp .env.example .env</code> a <code>cp src/frontend/.env.example src/frontend/.env.local</code></li>
+    <li>Spusťte databázi a MinIO přes Docker: <code>docker compose up -d postgres minio</code></li>
+    <li>Obnovte závislosti backendu: <code>dotnet restore src/backend/LibraryInformationSystem.Api/LibraryInformationSystem.Api.csproj</code></li>
+    <li>Spusťte backend: <code>dotnet run --project src/backend/LibraryInformationSystem.Api</code></li>
+    <li>Nainstalujte závislosti frontendu: <code>pnpm --dir src/frontend install</code></li>
+    <li>Spusťte frontend: <code>pnpm --dir src/frontend dev</code></li>
+</ol>
+<p>Při prvním spuštění backendu se databáze automaticky zinicializuje a naplní testovacími daty. Frontend běží na <a href="http://localhost:3000">http://localhost:3000</a>, backend na <a href="http://localhost:5156">http://localhost:5156</a>.</p>
+
+</body>
+</html>

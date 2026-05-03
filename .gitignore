@@ -18,4 +18,3 @@ src/frontend/.next/
 # Local SDK bootstrap artifacts
 .dotnet/
 .dotnet-install.sh
-

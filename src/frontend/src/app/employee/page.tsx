@@ -8,7 +8,7 @@ import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import { libraryApi } from "@/lib/api/features";
-import type { BorrowList, UserList, PhysicalCopyDetail } from "@/lib/api/types";
+import type { UserList, PhysicalCopyDetail } from "@/lib/api/types";
 import { BorrowWithDetails } from "./components/types";
 import { NewBorrowModal } from "./components/NewBorrowModal";
 import { ReturnModal } from "./components/ReturnModal";
@@ -26,6 +26,7 @@ export default function EmployeePage() {
   const [isNewBorrowOpen, setIsNewBorrowOpen] = useState(false);
   const [returnBorrow, setReturnBorrow] = useState<BorrowWithDetails | null>(null);
   const [isReturnOpen, setIsReturnOpen] = useState(false);
+  const [returningBorrowId, setReturningBorrowId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -88,14 +89,21 @@ export default function EmployeePage() {
     }
   };
 
-  const handleReturn = async (borrowId: string, returnState: "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged") => {
+  const handleReturn = async (
+    borrowId: string,
+    returnState: "ReturnedOnTime" | "ReturnedLate" | "ReturnedDamaged",
+    physicalCopyState: "Available" | "Damaged",
+  ) => {
+    setReturningBorrowId(borrowId);
     try {
-      await libraryApi.borrows.returnBorrow(borrowId, { returnState });
+      await libraryApi.borrows.returnBorrow(borrowId, { returnState, physicalCopyState });
       await fetchData();
       setIsReturnOpen(false);
       setReturnBorrow(null);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to process return");
+    } finally {
+      setReturningBorrowId(null);
     }
   };
 
@@ -207,6 +215,7 @@ export default function EmployeePage() {
       />
 
       <ReturnModal
+        key={returnBorrow?.id ?? "return-modal"}
         isOpen={isReturnOpen}
         onClose={() => {
           setIsReturnOpen(false);
@@ -214,6 +223,7 @@ export default function EmployeePage() {
         }}
         borrow={returnBorrow}
         onSubmit={handleReturn}
+        isSubmitting={returningBorrowId === returnBorrow?.id}
       />
     </main>
   );

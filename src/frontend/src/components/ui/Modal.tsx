@@ -47,6 +47,7 @@ interface ModalFormProps extends ModalProps {
   onSubmit: (e: React.FormEvent) => void;
   submitLabel?: string;
   cancelLabel?: string;
+  submitDisabled?: boolean;
 }
 
 export function ModalForm({
@@ -57,6 +58,7 @@ export function ModalForm({
   onSubmit,
   submitLabel = "Save",
   cancelLabel = "Cancel",
+  submitDisabled = false,
   size = "md",
 }: ModalFormProps) {
   if (!isOpen) return null;
@@ -75,7 +77,8 @@ export function ModalForm({
           </button>
           <button
             type="submit"
-            className="flex-1 py-3 rounded-full bg-[#2D3A31] text-white font-medium hover:bg-[#8C9A84] transition-colors"
+            disabled={submitDisabled}
+            className="flex-1 py-3 rounded-full bg-[#2D3A31] text-white font-medium hover:bg-[#8C9A84] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitLabel}
           </button>

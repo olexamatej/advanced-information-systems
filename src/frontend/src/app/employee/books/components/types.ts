@@ -21,4 +21,5 @@ export interface TitleWithStats {
   avgRating: number;
   reviewCount: number;
   activeBorrows: number;
+  activeReservations: number;
 }

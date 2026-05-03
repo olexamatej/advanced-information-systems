@@ -64,7 +64,7 @@ export function BookCard({ book, onEdit, onManageCopies, onDelete }: BookCardPro
                 )}
                 <span className="flex items-center gap-1">
                   <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  {book.activeBorrows} borrowed
+                  {book.activeBorrows} borrowed | {book.activeReservations} reservations
                 </span>
               </div>
             </div>

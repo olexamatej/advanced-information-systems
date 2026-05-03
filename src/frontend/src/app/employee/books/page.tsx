@@ -9,8 +9,8 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
 import { api } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
-import { libraryApi } from "@/lib/api/features";
-import type { TitleList, PhysicalCopyDetail, BorrowList, AuthorList } from "@/lib/api/types";
+import { fetchFirstPage, libraryApi } from "@/lib/api/features";
+import type { TitleList, PhysicalCopyDetail, AuthorList, ReservationList } from "@/lib/api/types";
 import { AuthorDto, TitleWithStats } from "./components/types";
 import { BookCard } from "./components/BookCard";
 import { BookModal } from "./components/BookModal";
@@ -63,10 +63,11 @@ export default function BookManagementPage() {
     setLoading(true);
     setError(null);
     try {
-      const [titlesRes, copiesRes, borrowsRes, authorsRes] = await Promise.all([
+      const [titlesRes, copiesRes, borrowsRes, reservationsRes, authorsRes] = await Promise.all([
         libraryApi.inventory.listTitles(),
         libraryApi.inventory.listCopies(),
         libraryApi.borrows.list(),
+        fetchFirstPage<ReservationList>(apiEndpoints.reservations.list({ state: "Active" }), 100),
         libraryApi.authors.list(),
       ]);
 
@@ -82,6 +83,10 @@ export default function BookManagementPage() {
         }
 
         counts.set(titleId, (counts.get(titleId) ?? 0) + 1);
+        return counts;
+      }, new Map<string, number>());
+      const activeReservationsByTitle = reservationsRes.reduce((counts, reservation) => {
+        counts.set(reservation.titleId, (counts.get(reservation.titleId) ?? 0) + 1);
         return counts;
       }, new Map<string, number>());
 
@@ -102,6 +107,7 @@ export default function BookManagementPage() {
         avgRating: 0,
         reviewCount: 0,
         activeBorrows: activeBorrowsByTitle.get(t.id) ?? 0,
+        activeReservations: activeReservationsByTitle.get(t.id) ?? 0,
       }));
       setTitles(mapped);
       setCopies(copiesRes);
@@ -139,7 +145,7 @@ export default function BookManagementPage() {
   const stats = useMemo(() => {
     const totalBooks = titles.filter((t) => t.type === "book").length;
     const totalMagazines = titles.filter((t) => t.type === "magazine").length;
-    const totalCopies = copies.length;
+    const totalCopies = copies.filter((copy) => copy.state !== "Lost").length;
     const availableCopies = titles.reduce((sum, t) => sum + t.availableCopies, 0);
     return {
       totalTitles: titles.length,
@@ -211,6 +217,7 @@ export default function BookManagementPage() {
         avgRating: 0,
         reviewCount: 0,
         activeBorrows: 0,
+        activeReservations: 0,
       };
       setTitles((prev) => [...prev, mapped]);
     }
@@ -278,22 +285,32 @@ export default function BookManagementPage() {
     }
   };
 
-  const handleDeleteCopy = async (copyId: string) => {
+  const handleMarkCopyLost = async (copyId: string) => {
     try {
-      await api.delete(apiEndpoints.inventory.copy(copyId));
       const copy = copies.find((c) => c.id === copyId);
-      setCopies((prev) => prev.filter((c) => c.id !== copyId));
+      const updated = await api.patch<PhysicalCopyDetail>(apiEndpoints.inventory.copy(copyId), {
+        id: copyId,
+        state: "Lost",
+      });
+      setCopies((prev) => prev.map((c) => (c.id === copyId ? updated : c)));
       if (copy) {
         setTitles((prev) =>
           prev.map((t) =>
             t.id === copy.titleId
-              ? { ...t, totalCopies: Math.max(0, t.totalCopies - 1), availableCopies: copy.state === "Available" ? Math.max(0, t.availableCopies - 1) : t.availableCopies }
+              ? {
+                  ...t,
+                  totalCopies: Math.max(0, t.totalCopies - 1),
+                  availableCopies:
+                    copy.state === "Available"
+                      ? Math.max(0, t.availableCopies - 1)
+                      : t.availableCopies,
+                }
               : t
           )
         );
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete copy");
+      alert(err instanceof Error ? err.message : "Failed to mark copy as lost");
     }
   };
 
@@ -462,7 +479,7 @@ export default function BookManagementPage() {
         title={selectedBook}
         copies={copies}
         onAddCopy={handleAddCopy}
-        onDeleteCopy={handleDeleteCopy}
+        onMarkCopyLost={handleMarkCopyLost}
       />
 
       <DeleteModal

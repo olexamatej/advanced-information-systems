@@ -19,6 +19,7 @@ public class LibraryStatisticsModel
     public int TotalBorrows { get; set; }
     public int ActiveBorrows { get; set; }
     public int OverdueBorrows { get; set; }
+    public int ActiveReservations { get; set; }
 
     public int TotalFines { get; set; }
     public int UnpaidFinesCount { get; set; }

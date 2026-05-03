@@ -8,7 +8,8 @@ interface ProgressBarProps {
 }
 
 export function ProgressBar({ label, value, max, color = "bg-[#8C9A84]" }: ProgressBarProps) {
-  const percentage = Math.round((value / max) * 100);
+  const safeMax = Math.max(max, 1);
+  const percentage = Math.min(100, Math.round((value / safeMax) * 100));
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between text-sm">

@@ -124,11 +124,6 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
             activeReservationCount >= reservableCopyCount)
             throw new DomainException("All non-borrowed copies are currently reserved.");
 
-        if (userReservation is not null)
-        {
-            userReservation.State = ReservationState.Fulfilled;
-        }
-
         var entity = new BorrowEntity
         {
             Id = Guid.NewGuid(),
@@ -147,6 +142,7 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
         var created = await unitOfWork.GetRepository<BorrowEntity>().InsertAsync(entity);
         if (userReservation is not null)
         {
+            await unitOfWork.GetRepository<ReservationEntity>().DeleteAsync(userReservation.Id);
             await ReservationRules.ReconcileReservedCopiesAsync(
                 unitOfWork,
                 copy.TitleId,
@@ -160,7 +156,7 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 
     public async Task<BorrowDetailModel> ReturnAsync(Guid borrowId, BorrowReturnModel model, Guid receivedByEmployeeId)
     {
-        var entity = await unitOfWork.GetRepository<BorrowEntity>().Get()
+        var entity = await unitOfWork.GetRepository<BorrowEntity>().Get(true)
             .Include(b => b.PhysicalCopy)
             .FirstOrDefaultAsync(b => b.Id == borrowId)
             ?? throw new KeyNotFoundException($"Borrow {borrowId} not found.");
@@ -170,7 +166,9 @@ public class BorrowFacade(IUnitOfWork unitOfWork, IMapper mapper) : IBorrowFacad
 
         var returnedLate = DateTime.UtcNow.Date > entity.DueDate.Date;
         entity.BorrowState = BorrowState.Returned;
-        entity.ReturnState = returnedLate ? ReturnState.ReturnedLate : ReturnState.ReturnedOnTime;
+        entity.ReturnState = model.ReturnState == ReturnState.ReturnedDamaged
+            ? ReturnState.ReturnedDamaged
+            : returnedLate ? ReturnState.ReturnedLate : ReturnState.ReturnedOnTime;
         entity.ReceivedByEmployeeId = receivedByEmployeeId;
 
         if (entity.PhysicalCopy is null)

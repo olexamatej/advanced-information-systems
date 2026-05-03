@@ -6,7 +6,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class InventoryTitlesTests(LibraryApiFactory factory)
+public class InventoryTitlesTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     // ── Auth / RBAC ───────────────────────────────────────────────────────────
 

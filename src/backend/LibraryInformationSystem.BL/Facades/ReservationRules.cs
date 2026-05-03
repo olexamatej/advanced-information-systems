@@ -14,12 +14,15 @@ internal static class ReservationRules
             ? entity.ReservationTimeStamp.Add(ExpiryWindow)
             : null;
 
+    public static int CountAvailableCopies(int reservableCopyCount, int activeReservationCount)
+        => Math.Max(0, reservableCopyCount - activeReservationCount);
+
     public static int CountAvailableCopies(TitleEntity title, int activeReservationCount)
     {
         var reservableCopyCount = title.PhysicalCopies.Count(copy =>
             copy.State == PhysicalCopyState.Available || copy.State == PhysicalCopyState.Reserved);
 
-        return Math.Max(0, reservableCopyCount - activeReservationCount);
+        return CountAvailableCopies(reservableCopyCount, activeReservationCount);
     }
 
     public static async Task<int> CountReservableCopiesAsync(IUnitOfWork unitOfWork, Guid titleId)

@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class CatalogTests(LibraryApiFactory factory)
+public class CatalogTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetTitles_NoAuth_ReturnsOkWithList()
@@ -166,7 +166,8 @@ public class CatalogTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
-        Assert.Equal("[]", body.Trim());
+        Assert.Contains("\"items\":[]", body);
+        Assert.Contains("\"total\":0", body);
     }
 
     [Fact]

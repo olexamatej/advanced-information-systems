@@ -12,6 +12,7 @@ namespace LibraryInformationSystem.Api.Tests;
 
 public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    private readonly SemaphoreSlim _resetLock = new(1, 1);
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
         .Build();
 
@@ -23,6 +24,43 @@ public class LibraryApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
         await db.Database.MigrateAsync();
         await new TestingSeeds().SeedAsync(db);
+    }
+
+    public async Task ResetDatabaseAsync()
+    {
+        await _resetLock.WaitAsync();
+        try
+        {
+            using var scope = Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+            await db.Database.ExecuteSqlRawAsync("""
+                TRUNCATE TABLE
+                    "Fines",
+                    "Borrows",
+                    "Reservations",
+                    "PhysicalCopies",
+                    "AuthorEntityTitleEntity",
+                    "Titles",
+                    "Authors",
+                    "Files",
+                    "AspNetUserRoles",
+                    "AspNetUserClaims",
+                    "AspNetUserLogins",
+                    "AspNetUserTokens",
+                    "AspNetRoleClaims",
+                    "AspNetUsers",
+                    "AspNetRoles"
+                RESTART IDENTITY CASCADE;
+                """);
+            await new TestingSeeds().SeedAsync(db);
+
+            if (scope.ServiceProvider.GetRequiredService<IObjectStorageProvider>() is InMemoryObjectStorageProvider storage)
+                storage.Clear();
+        }
+        finally
+        {
+            _resetLock.Release();
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

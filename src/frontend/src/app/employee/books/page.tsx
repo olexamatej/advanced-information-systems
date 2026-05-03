@@ -7,47 +7,16 @@ import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { TitleList, PhysicalCopyDetail, BorrowList, AuthorList } from "@/lib/api/types";
 import { AuthorDto, TitleWithStats } from "./components/types";
 import { BookCard } from "./components/BookCard";
 import { BookModal } from "./components/BookModal";
 import { CopiesModal } from "./components/CopiesModal";
 import { DeleteModal } from "./components/DeleteModal";
 import { AuthorManagementModal } from "./components/AuthorManagementModal";
-
-interface TitleListItemDto {
-  id: string;
-  titleName: string;
-  genre: string;
-  publicationDate: string;
-  pages: number;
-  coverImage?: string;
-  type: "Book" | "Magazine";
-  isbn?: string;
-  issn?: string;
-  authors: { id: string; name: string; surname: string }[];
-  totalCopies: number;
-  availableCopies: number;
-}
-
-interface CopyDto {
-  id: string;
-  evidenceIdentifier: string;
-  titleId: string;
-  titleName?: string;
-  state: "Available" | "Borrowed" | "Reserved" | "Lost" | "Damaged";
-  purchaseDate: string;
-}
-
-interface BorrowDto {
-  id: string;
-  userId: string;
-  physicalCopyId: string;
-  borrowTimeStamp: string;
-  dueDate: string;
-  borrowState: string;
-  returnState: string;
-}
 
 interface BookPayload {
   id?: string;
@@ -76,7 +45,7 @@ const sortAuthors = (items: AuthorDto[]) =>
 
 export default function BookManagementPage() {
   const [titles, setTitles] = useState<TitleWithStats[]>([]);
-  const [copies, setCopies] = useState<CopyDto[]>([]);
+  const [copies, setCopies] = useState<PhysicalCopyDetail[]>([]);
   const [authors, setAuthors] = useState<AuthorDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,10 +64,10 @@ export default function BookManagementPage() {
     setError(null);
     try {
       const [titlesRes, copiesRes, borrowsRes, authorsRes] = await Promise.all([
-        apiGet<TitleListItemDto[]>("/api/inventory/titles"),
-        apiGet<CopyDto[]>("/api/inventory/copies"),
-        apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<AuthorDto[]>("/api/authors"),
+        libraryApi.inventory.listTitles(),
+        libraryApi.inventory.listCopies(),
+        libraryApi.borrows.list(),
+        libraryApi.authors.list(),
       ]);
 
       const copyTitleMap = new Map(copiesRes.map((copy) => [copy.id, copy.titleId]));
@@ -123,10 +92,10 @@ export default function BookManagementPage() {
         publicationDate: t.publicationDate,
         pages: t.pages,
         genre: t.genre,
-        coverImage: t.coverImage,
+        coverImage: t.coverImage ?? undefined,
         type: t.type.toLowerCase() as "book" | "magazine",
-        isbn: t.isbn,
-        issn: t.issn,
+        isbn: t.isbn ?? undefined,
+        issn: t.issn ?? undefined,
         authors: t.authors,
         totalCopies: t.totalCopies,
         availableCopies: t.availableCopies,
@@ -183,7 +152,7 @@ export default function BookManagementPage() {
 
   const handleSaveBook = async (payload: BookPayload) => {
     if (payload.id) {
-      const updated = await apiPut<TitleListItemDto>(`/api/inventory/titles/${payload.id}`, {
+      const updated = await api.put<TitleList>(apiEndpoints.inventory.title(payload.id), {
         id: payload.id,
         titleName: payload.titleName,
         description: payload.description,
@@ -200,21 +169,21 @@ export default function BookManagementPage() {
                 ...t,
                 title: updated.titleName,
                 description: payload.description,
-                coverImage: updated.coverImage,
+                coverImage: updated.coverImage ?? undefined,
                 genre: updated.genre,
                 publicationDate: updated.publicationDate,
                 pages: updated.pages,
                 authors: updated.authors,
                 type: updated.type.toLowerCase() as "book" | "magazine",
-                isbn: updated.isbn,
-                issn: updated.issn,
+                isbn: updated.isbn ?? undefined,
+                issn: updated.issn ?? undefined,
               }
             : t
         )
       );
     } else {
       const endpoint = payload.type === "book" ? "/api/inventory/titles/books" : "/api/inventory/titles/magazines";
-      const created = await apiPost<TitleListItemDto>(endpoint, {
+      const created = await api.post<TitleList>(endpoint, {
         titleName: payload.titleName,
         description: payload.description,
         coverImageUrl: payload.coverImageUrl,
@@ -232,10 +201,10 @@ export default function BookManagementPage() {
         genre: created.genre,
         publicationDate: created.publicationDate,
         pages: created.pages,
-        coverImage: created.coverImage,
+        coverImage: created.coverImage ?? undefined,
         type: created.type.toLowerCase() as "book" | "magazine",
-        isbn: created.isbn,
-        issn: created.issn,
+        isbn: created.isbn ?? undefined,
+        issn: created.issn ?? undefined,
         authors: created.authors,
         totalCopies: created.totalCopies,
         availableCopies: created.availableCopies,
@@ -250,7 +219,7 @@ export default function BookManagementPage() {
   const handleDeleteBook = async () => {
     if (!selectedBook) return;
     try {
-      await apiDelete(`/api/inventory/titles/${selectedBook.id}`);
+      await api.delete(apiEndpoints.inventory.title(selectedBook.id));
       setTitles((prev) => prev.filter((t) => t.id !== selectedBook.id));
       setCopies((prev) => prev.filter((c) => c.titleId !== selectedBook.id));
       setIsDeleteModalOpen(false);
@@ -262,7 +231,7 @@ export default function BookManagementPage() {
 
   const handleSaveAuthor = async (payload: AuthorPayload) => {
     if (payload.id) {
-      const updated = await apiPut<AuthorDto>(`/api/authors/${payload.id}`, payload);
+      const updated = await api.put<AuthorList>(apiEndpoints.authors.update(payload.id), payload);
       setAuthors((prev) =>
         sortAuthors(prev.map((author) => (author.id === updated.id ? updated : author)))
       );
@@ -275,13 +244,13 @@ export default function BookManagementPage() {
         }))
       );
     } else {
-      const created = await apiPost<AuthorDto>("/api/authors", payload);
+      const created = await api.post<AuthorList>(apiEndpoints.authors.create, payload);
       setAuthors((prev) => sortAuthors([...prev, created]));
     }
   };
 
   const handleDeleteAuthor = async (author: AuthorDto) => {
-    await apiDelete(`/api/authors/${author.id}`);
+    await api.delete(apiEndpoints.authors.remove(author.id));
     setAuthors((prev) => prev.filter((item) => item.id !== author.id));
     setTitles((prev) =>
       prev.map((title) => ({
@@ -293,7 +262,7 @@ export default function BookManagementPage() {
 
   const handleAddCopy = async (titleId: string, purchaseDate: string) => {
     try {
-      const created = await apiPost<CopyDto>("/api/inventory/copies", {
+      const created = await api.post<PhysicalCopyDetail>(apiEndpoints.inventory.createCopy, {
         titleId,
         purchaseDate: new Date(`${purchaseDate}T00:00:00`).toISOString(),
         state: "Available",
@@ -311,7 +280,7 @@ export default function BookManagementPage() {
 
   const handleDeleteCopy = async (copyId: string) => {
     try {
-      await apiDelete(`/api/inventory/copies/${copyId}`);
+      await api.delete(apiEndpoints.inventory.copy(copyId));
       const copy = copies.find((c) => c.id === copyId);
       setCopies((prev) => prev.filter((c) => c.id !== copyId));
       if (copy) {

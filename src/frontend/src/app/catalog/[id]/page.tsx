@@ -3,7 +3,10 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { apiGet, apiPost } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { TitleDetail, TitleAvailability, ReservationList } from "@/lib/api/types";
 import {
   ArrowLeft,
   ArrowRight,
@@ -113,28 +116,17 @@ function ReservationPanel({
   } | null;
   onReservationChange: () => Promise<void>;
 }) {
-  const [reservation, setReservation] = useState<{
-    id: string;
-    queuePosition: number;
-    expiryDays?: number;
-  } | null>(null);
+  const [reservation, setReservation] = useState<ReservationList | null>(null);
   const [isReserving, setIsReserving] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Check reservation status
   const loadReservation = async () => {
     try {
-      const data = await apiGet<any[]>(
-        "/api/account/reservations?state=Active"
-      );
-      const items = Array.isArray(data) ? data : [];
-      const existing = items.find((r: any) => r.titleId === titleId);
+      const items = await libraryApi.account.reservations({ state: "Active" });
+      const existing = items.find((r) => r.titleId === titleId);
       if (existing) {
-        setReservation({
-          id: existing.id,
-          queuePosition: existing.queuePosition ?? 0,
-        });
+        setReservation(existing);
       } else {
         setReservation(null);
       }
@@ -151,13 +143,10 @@ function ReservationPanel({
     setIsReserving(true);
     setError(null);
     try {
-      const newReservation = await apiPost<any>("/api/reservations", {
+      const newReservation = await api.post<ReservationList>(apiEndpoints.reservations.create, {
         titleId,
       });
-      setReservation({
-        id: newReservation.id,
-        queuePosition: newReservation.queuePosition ?? 0,
-      });
+      setReservation(newReservation);
       await onReservationChange();
     } catch (e: any) {
       setError(e.message || "Failed to create reservation");
@@ -169,7 +158,7 @@ function ReservationPanel({
   const handleCancel = async () => {
     if (!reservation?.id) return;
     try {
-      await apiPost(`/api/reservations/${reservation.id}/cancel`);
+      await api.post(apiEndpoints.reservations.cancel(reservation.id), {});
       setReservation(null);
       setShowCancelConfirm(false);
       await onReservationChange();
@@ -187,30 +176,30 @@ function ReservationPanel({
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
           <div>
-          <div className="flex items-center gap-2 mb-2">
-            {isAvailable ? (
-              <>
-                <CheckCircle
-                  className="w-5 h-5 text-[#8C9A84]"
-                  strokeWidth={1.5}
-                />
-                <span className="text-[#8C9A84] font-medium">Available For Reservation</span>
-              </>
-            ) : (
-              <>
-                <Clock className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
-                <span className="text-[#C27B66] font-medium">
-                  No Copies Available Right Now
-                </span>
-              </>
-            )}
-          </div>
-          <p className="text-white/50 text-sm">
-            {isAvailable
-              ? `${availableCopies} of ${totalCopies} copies are currently free for reservation`
-              : `Reservations open only while at least one copy is free and not already reserved`}
-          </p>
-          {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
+            <div className="flex items-center gap-2 mb-2">
+              {isAvailable ? (
+                <>
+                  <CheckCircle
+                    className="w-5 h-5 text-[#8C9A84]"
+                    strokeWidth={1.5}
+                  />
+                  <span className="text-[#8C9A84] font-medium">Available For Reservation</span>
+                </>
+              ) : (
+                <>
+                  <Clock className="w-5 h-5 text-[#C27B66]" strokeWidth={1.5} />
+                  <span className="text-[#C27B66] font-medium">
+                    No Copies Available Right Now
+                  </span>
+                </>
+              )}
+            </div>
+            <p className="text-white/50 text-sm">
+              {isAvailable
+                ? `${availableCopies} of ${totalCopies} copies are currently free for reservation`
+                : `Reservations open only while at least one copy is free and not already reserved`}
+            </p>
+            {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
           </div>
 
           <ActionButton
@@ -243,16 +232,7 @@ function ReservationPanel({
             Reservation Active
           </span>
           <p className="text-white/50 text-sm mt-1">
-            {reservation.queuePosition > 1 ? (
-              <>
-                Reservation order{" "}
-                <strong className="text-white/70">
-                  #{reservation.queuePosition}
-                </strong>
-              </>
-            ) : (
-              <span>Your reservation is active</span>
-            )}
+            <span>Your reservation is active</span>
           </p>
           {error && <p className="text-[#C27B66] text-sm mt-2">{error}</p>}
         </div>
@@ -490,8 +470,8 @@ export default function BookDetailPage() {
 
     try {
       const [titleData, availabilityData] = await Promise.all([
-        apiGet<any>(`/api/catalog/titles/${titleId}`),
-        apiGet<any>(`/api/catalog/titles/${titleId}/availability`),
+        api.get<TitleDetail>(apiEndpoints.catalog.title(titleId)),
+        api.get<TitleAvailability>(apiEndpoints.catalog.titleAvailability(titleId)),
       ]);
 
       setTitle({

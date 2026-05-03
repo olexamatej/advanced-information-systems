@@ -1,5 +1,6 @@
 using LibraryInformationSystem.Api.Auth;
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.PhysicalCopy;
 using LibraryInformationSystem.BL.Models.Title;
 using LibraryInformationSystem.Common.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -13,8 +14,8 @@ namespace LibraryInformationSystem.Api.Controllers;
 public class TitlesController(ITitleFacade facade, IPhysicalCopyFacade copyFacade) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Genre? genre, [FromQuery] string? search)
-        => Ok(await facade.GetAllAsync(genre, search));
+    public async Task<IActionResult> GetAll([FromQuery] TitleListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
@@ -35,6 +36,8 @@ public class TitlesController(ITitleFacade facade, IPhysicalCopyFacade copyFacad
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] TitleUpdateModel model)
     {
+        if (model.Id == Guid.Empty)
+            model.Id = id;
         if (id != model.Id) return BadRequest("Route id does not match body id.");
         var updated = await facade.UpdateAsync(model);
         return Ok(updated);
@@ -48,6 +51,9 @@ public class TitlesController(ITitleFacade facade, IPhysicalCopyFacade copyFacad
     }
 
     [HttpGet("{id:guid}/copies")]
-    public async Task<IActionResult> GetCopies(Guid id)
-        => Ok(await copyFacade.GetAllAsync(id));
+    public async Task<IActionResult> GetCopies(Guid id, [FromQuery] PhysicalCopyListQueryModel query)
+    {
+        query.TitleId = id;
+        return Ok(await copyFacade.GetAllAsync(query));
+    }
 }

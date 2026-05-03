@@ -29,6 +29,8 @@ public class InMemoryObjectStorageProvider : IObjectStorageProvider
         return Task.CompletedTask;
     }
 
+    public void Clear() => _store.Clear();
+
     public Task<Stream> GetFileStream(string bucketName, string objectName)
     {
         if (_store.TryGetValue(Key(bucketName, objectName), out var data))

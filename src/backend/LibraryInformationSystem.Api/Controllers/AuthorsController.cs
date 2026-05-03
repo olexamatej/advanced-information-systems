@@ -1,6 +1,7 @@
 using LibraryInformationSystem.Api.Auth;
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Author;
+using LibraryInformationSystem.BL.Models.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,8 +12,8 @@ namespace LibraryInformationSystem.Api.Controllers;
 public class AuthorsController(IAuthorFacade facade) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll()
-        => Ok(await facade.GetAllAsync());
+    public async Task<IActionResult> GetAll([FromQuery] PageQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<AuthorDetailModel>> GetById(Guid id)
@@ -33,6 +34,8 @@ public class AuthorsController(IAuthorFacade facade) : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<AuthorDetailModel>> Update(Guid id, [FromBody] AuthorUpdateModel model)
     {
+        if (model.Id == Guid.Empty)
+            model.Id = id;
         if (id != model.Id) return BadRequest("Route id does not match body id.");
         var updated = await facade.UpdateAsync(model);
         return Ok(updated);

@@ -7,37 +7,13 @@ import { HeroStatCard } from "@/components/ui/HeroStatCard";
 import { FilterToolbar, FilterSelect } from "@/components/ui/FilterToolbar";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { apiGet } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { UserList, BorrowList, FineList } from "@/lib/api/types";
 import { UserWithStats } from "./components/types";
 import { UserCard } from "./components/UserCard";
 import { UserDetailsModal } from "./components/UserDetailsModal";
-
-interface UserDto {
-  id: string;
-  name: string;
-  surname: string;
-  email: string;
-  userBanned: boolean;
-  roles: string[];
-}
-
-interface BorrowDto {
-  id: string;
-  userId: string;
-  physicalCopyId: string;
-  borrowTimeStamp: string;
-  dueDate: string;
-  borrowState: string;
-  returnState: string;
-}
-
-interface FineDto {
-  id: string;
-  borrowId: string;
-  userId: string;
-  amount: number;
-  paid: boolean;
-}
 
 function normalizeRoles(roles: string[]) {
   return roles.length > 0 ? roles : ["Customer"];
@@ -58,9 +34,9 @@ export default function EmployeeUserManagementPage() {
     setError(null);
     try {
       const [usersRes, borrowsRes, finesRes] = await Promise.all([
-        apiGet<UserDto[]>("/api/users"),
-        apiGet<BorrowDto[]>("/api/borrows"),
-        apiGet<FineDto[]>("/api/fines"),
+        libraryApi.users.list(),
+        libraryApi.borrows.list(),
+        libraryApi.fines.list(),
       ]);
 
       const mapped = usersRes.map((user) => {

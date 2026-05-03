@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, BookMarked, Loader2, MailCheck } from "lucide-react";
-import { apiEndpoints } from "@/lib/api";
-import { apiPost } from "@/lib/api/fetch";
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
     setError(null);
 
     try {
-      await apiPost(apiEndpoints.auth.forgotPassword, { email });
+      await api.post(apiEndpoints.auth.forgotPassword, { email });
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");

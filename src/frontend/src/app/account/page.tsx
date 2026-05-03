@@ -17,79 +17,10 @@ import {
 import HeroBackground from "@/components/ui/HeroBackground";
 import SectionHeader from "@/components/ui/SectionHeader";
 import EmptyState from "@/components/ui/EmptyState";
-import { apiGet, apiPost } from "@/lib/api/fetch";
-
-interface UserDetail {
-  id: string;
-  name: string;
-  surname: string;
-  email: string;
-  userBanned: boolean;
-  roles: string[];
-}
-
-interface AccountSummary {
-  user: UserDetail;
-  activeBorrowCount: number;
-  activeReservationCount: number;
-  unpaidFineAmount: number;
-}
-
-
-
-interface BorrowWithDetailsDto {
-  id: string;
-  borrowTimeStamp: string;
-  borrowState: string;
-  returnState: string;
-  dueDate: string;
-  physicalCopyId: string;
-  userId: string;
-  titleName?: string;
-}
-
-interface ReservationDto {
-  id: string;
-  reservationTimeStamp: string;
-  state: string;
-  titleId: string;
-  userId: string;
-  queuePosition: number;
-  titleName?: string;
-}
-
-interface FineDto {
-  id: string;
-  amount: number;
-  paid: boolean;
-  payDate: string | null;
-  fineType: string;
-  description: string | null;
-  userId: string;
-  borrowId: string;
-}
-
-function getBorrowTimingInfo(borrow: BorrowWithDetailsDto) {
-  const dueDate = new Date(borrow.dueDate);
-  const now = new Date();
-  const diffMs = dueDate.getTime() - now.getTime();
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const isOverdue = diffMs < 0;
-
-  if (isOverdue) {
-    const overdueDays = Math.max(1, Math.ceil(Math.abs(diffMs) / msPerDay));
-    return {
-      isOverdue: true,
-      label: `${overdueDays} overdue day${overdueDays === 1 ? "" : "s"}`,
-    };
-  }
-
-  const remainingDays = Math.max(0, Math.ceil(diffMs / msPerDay));
-  return {
-    isOverdue: false,
-    label: `${remainingDays} day${remainingDays === 1 ? "" : "s"} remaining`,
-  };
-}
+import { api } from "@/lib/api/client";
+import { apiEndpoints } from "@/lib/api/endpoints";
+import { libraryApi } from "@/lib/api/features";
+import type { AccountSummary, BorrowList, ReservationList, FineList } from "@/lib/api/types";
 
 function HeroStats({
   reservations,
@@ -155,11 +86,33 @@ function HeroStats({
   );
 }
 
+function getBorrowTimingInfo(borrow: BorrowList) {
+  const dueDate = new Date(borrow.dueDate);
+  const now = new Date();
+  const diffMs = dueDate.getTime() - now.getTime();
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const isOverdue = diffMs < 0;
+
+  if (isOverdue) {
+    const overdueDays = Math.max(1, Math.ceil(Math.abs(diffMs) / msPerDay));
+    return {
+      isOverdue: true,
+      label: `${overdueDays} overdue day${overdueDays === 1 ? "" : "s"}`,
+    };
+  }
+
+  const remainingDays = Math.max(0, Math.ceil(diffMs / msPerDay));
+  return {
+    isOverdue: false,
+    label: `${remainingDays} day${remainingDays === 1 ? "" : "s"} remaining`,
+  };
+}
+
 export default function AccountPage() {
   const [summary, setSummary] = useState<AccountSummary | null>(null);
-  const [borrows, setBorrows] = useState<BorrowWithDetailsDto[]>([]);
-  const [reservations, setReservations] = useState<ReservationDto[]>([]);
-  const [fines, setFines] = useState<FineDto[]>([]);
+  const [borrows, setBorrows] = useState<BorrowList[]>([]);
+  const [reservations, setReservations] = useState<ReservationList[]>([]);
+  const [fines, setFines] = useState<FineList[]>([]);
 
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [loadingBorrows, setLoadingBorrows] = useState(true);
@@ -178,7 +131,7 @@ export default function AccountPage() {
   useEffect(() => {
     (async () => {
       try {
-        const s = await apiGet<AccountSummary>("/api/account/summary");
+        const s = await libraryApi.account.summary();
         setSummary(s);
       } catch (err: any) {
         if (err.status === 401) {
@@ -190,26 +143,20 @@ export default function AccountPage() {
         setLoadingSummary(false);
       }
 
-      apiGet<BorrowWithDetailsDto[]>(
-        "/api/account/borrows?state=ACTIVE&page=0&pageSize=50"
-      )
-        .then((data) => setBorrows(Array.isArray(data) ? data : []))
+      libraryApi.account.borrows({ state: "Active" })
+        .then((data) => setBorrows(data))
         .catch((err) => setErrorBorrows(err.message || "Failed to load borrows."))
         .finally(() => setLoadingBorrows(false));
 
-      apiGet<ReservationDto[]>(
-        "/api/account/reservations?state=ACTIVE&page=0&pageSize=50"
-      )
-        .then((data) => setReservations(Array.isArray(data) ? data : []))
+      libraryApi.account.reservations({ state: "Active" })
+        .then((data) => setReservations(data))
         .catch((err) =>
           setErrorReservations(err.message || "Failed to load reservations.")
         )
         .finally(() => setLoadingReservations(false));
 
-      apiGet<FineDto[]>(
-        "/api/account/fines?paid=false&page=0&pageSize=50"
-      )
-        .then((data) => setFines(Array.isArray(data) ? data : []))
+      libraryApi.account.fines({ paid: false })
+        .then((data) => setFines(data))
         .catch((err) => setErrorFines(err.message || "Failed to load fines."))
         .finally(() => setLoadingFines(false));
     })();
@@ -219,7 +166,7 @@ export default function AccountPage() {
     setCancelingId(id);
     setErrorReservations(null);
     try {
-      await apiPost(`/api/reservations/${id}/cancel`);
+      await api.post(apiEndpoints.reservations.cancel(id), {});
       setReservations((prev) => prev.filter((r) => r.id !== id));
       setSummary((prev) =>
         prev
@@ -237,10 +184,10 @@ export default function AccountPage() {
     setPayingId(id);
     setErrorFines(null);
     try {
-      const result = await apiPost<{
+      const result = await api.post<{
         paidFineIds: string[];
         totalPaid: number;
-      }>("/api/account/fines/pay", { fineIds: [id] });
+      }>(apiEndpoints.account.payFines, { fineIds: [id] });
       setFines((prev) =>
         prev.filter((f) => !result.paidFineIds.includes(f.id))
       );
@@ -266,10 +213,10 @@ export default function AccountPage() {
     setPayingAll(true);
     setErrorFines(null);
     try {
-      const result = await apiPost<{
+      const result = await api.post<{
         paidFineIds: string[];
         totalPaid: number;
-      }>("/api/account/fines/pay", { fineIds: fines.map((f) => f.id) });
+      }>(apiEndpoints.account.payFines, { fineIds: fines.map((f) => f.id) });
       setFines((prev) =>
         prev.filter((f) => !result.paidFineIds.includes(f.id))
       );
@@ -410,7 +357,7 @@ export default function AccountPage() {
               <EmptyState
                 icon={Bookmark}
                 title="No Active Reservations"
-                description="When you reserve a book or periodical, it will appear here with your queue position and expiry information."
+                description="When you reserve a book or periodical, it will appear here."
                 action={
                   <Link
                     href="/catalog"
@@ -433,7 +380,7 @@ export default function AccountPage() {
                         {r.titleName || "Unknown Title"}
                       </p>
                       <p className="text-sm text-[#A89F91]">
-                        Queue position: {r.queuePosition}
+                        {r.state}
                       </p>
                     </div>
                     <button

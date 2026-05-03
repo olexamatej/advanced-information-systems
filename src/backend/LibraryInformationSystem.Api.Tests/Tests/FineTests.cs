@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class FineTests(LibraryApiFactory factory)
+public class FineTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetAll_WithEmployee_ReturnsOkWithList()
@@ -15,7 +15,8 @@ public class FineTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
-        Assert.NotEqual("[]", body.Trim());
+        Assert.Contains("\"items\":", body);
+        Assert.Contains("\"total\":", body);
     }
 
     [Fact]

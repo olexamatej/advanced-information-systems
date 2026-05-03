@@ -173,7 +173,7 @@ function GridCard({
   return (
     <Link
       key={title.id}
-      href={`/catalog/${title.id}`}
+      href={`/catalog/${encodeURIComponent(title.id)}`}
       className={`group relative bg-white rounded-3xl shadow-sm border border-[#E6E2DA] overflow-hidden transition-all duration-500 hover:shadow-xl hover:-translate-y-1 ${
         isEven ? "md:translate-y-0" : "md:translate-y-8"
       }`}
@@ -253,7 +253,7 @@ function ListCard({ title }: { title: CatalogTitle }) {
   return (
     <Link
       key={title.id}
-      href={`/catalog/${title.id}`}
+      href={`/catalog/${encodeURIComponent(title.id)}`}
       className="group block bg-white rounded-3xl shadow-sm border border-[#E6E2DA] overflow-hidden hover:shadow-lg transition-all duration-500"
     >
       <div className="flex flex-col sm:flex-row">

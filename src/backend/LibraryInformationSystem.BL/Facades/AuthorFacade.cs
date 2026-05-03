@@ -1,5 +1,6 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Author;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.UnitOfWork;
 using MapsterMapper;
@@ -9,10 +10,18 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class AuthorFacade(IUnitOfWork unitOfWork, IMapper mapper) : IAuthorFacade
 {
-    public async Task<IEnumerable<AuthorListModel>> GetAllAsync()
+    public async Task<PageResult<AuthorListModel>> GetAllAsync(PageQueryModel listQuery)
     {
-        var entities = await unitOfWork.GetRepository<AuthorEntity>().Get().ToListAsync();
-        return entities.Select(mapper.Map<AuthorListModel>);
+        var query = unitOfWork.GetRepository<AuthorEntity>().Get();
+        var total = await query.CountAsync();
+        var entities = await query
+            .OrderBy(a => a.Surname)
+            .ThenBy(a => a.Name)
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
+            .ToListAsync();
+        var items = entities.Select(mapper.Map<AuthorListModel>).ToList();
+        return PageResult<AuthorListModel>.Create(items, total, listQuery);
     }
 
     public async Task<AuthorDetailModel?> GetByIdAsync(Guid id)

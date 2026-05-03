@@ -12,4 +12,8 @@ public class FineListModel
     public DateTime? PayDate { get; set; }
     public FineType FineType { get; set; }
     public string? Description { get; set; }
+    public string? UserName { get; set; }
+    public string? UserEmail { get; set; }
+    public string? TitleName { get; set; }
+    public Guid? CopyEvidenceIdentifier { get; set; }
 }

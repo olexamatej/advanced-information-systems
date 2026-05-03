@@ -12,8 +12,8 @@ namespace LibraryInformationSystem.Api.Controllers;
 public class PhysicalCopiesController(IPhysicalCopyFacade facade) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Guid? titleId)
-        => Ok(await facade.GetAllAsync(titleId));
+    public async Task<IActionResult> GetAll([FromQuery] PhysicalCopyListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)

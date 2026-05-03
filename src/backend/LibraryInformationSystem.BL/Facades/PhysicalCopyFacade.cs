@@ -1,4 +1,5 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.BL.Models.PhysicalCopy;
 using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.Common.Exceptions;
@@ -11,26 +12,45 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysicalCopyFacade
 {
-    public async Task<IEnumerable<PhysicalCopyListModel>> GetAllAsync(Guid? titleId = null)
+    public async Task<PageResult<PhysicalCopyListModel>> GetAllAsync(PhysicalCopyListQueryModel listQuery)
     {
-        if(titleId is not null)
+        if(listQuery.TitleId is not null)
         {
             var titleExists = await unitOfWork.GetRepository<TitleEntity>().Get()
-                .AnyAsync(t => t.Id == titleId.Value);
+                .AnyAsync(t => t.Id == listQuery.TitleId.Value);
             if (!titleExists)
-                throw new KeyNotFoundException($"Title {titleId.Value} not found.");
+                throw new KeyNotFoundException($"Title {listQuery.TitleId.Value} not found.");
         }
-        
-        
+
         var query = unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
             .Include(c => c.Title)
             .AsQueryable();
 
-        if (titleId.HasValue)
-            query = query.Where(c => c.TitleId == titleId.Value);
+        if (listQuery.TitleId.HasValue)
+            query = query.Where(c => c.TitleId == listQuery.TitleId.Value);
+        if (listQuery.EvidenceIdentifier.HasValue)
+            query = query.Where(c => c.EvidenceIdentifier == listQuery.EvidenceIdentifier.Value);
+        if (listQuery.AvailableOnly == true)
+            query = query.Where(c => c.State == PhysicalCopyState.Available);
+        if (listQuery.State.HasValue)
+            query = query.Where(c => c.State == listQuery.State.Value);
+        if (!string.IsNullOrWhiteSpace(listQuery.Search))
+        {
+            var search = listQuery.Search.Trim();
+            query = query.Where(c =>
+                c.EvidenceIdentifier.ToString().Contains(search) ||
+                (c.Title != null && c.Title.TitleName.Contains(search)));
+        }
 
-        var entities = await query.ToListAsync();
-        return entities.Select(mapper.Map<PhysicalCopyListModel>);
+        var total = await query.CountAsync();
+        var entities = await query
+            .OrderBy(c => c.Title != null ? c.Title.TitleName : string.Empty)
+            .ThenBy(c => c.EvidenceIdentifier)
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
+            .ToListAsync();
+        var items = entities.Select(mapper.Map<PhysicalCopyListModel>).ToList();
+        return PageResult<PhysicalCopyListModel>.Create(items, total, listQuery);
     }
 
     public async Task<PhysicalCopyDetailModel?> GetByIdAsync(Guid id)

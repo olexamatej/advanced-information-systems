@@ -4,7 +4,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class AccountTests(LibraryApiFactory factory)
+public class AccountTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetSummary_WithoutAuth_Returns401()

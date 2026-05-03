@@ -1,4 +1,5 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.BL.Models.Title;
 using LibraryInformationSystem.Common.Enums;
 using LibraryInformationSystem.Common.Exceptions;
@@ -11,36 +12,79 @@ namespace LibraryInformationSystem.BL.Facades;
 
 public class TitleFacade(IUnitOfWork unitOfWork, IMapper mapper) : ITitleFacade
 {
-    public async Task<IEnumerable<TitleListModel>> GetAllAsync(Genre? genre = null, string? search = null)
+    public async Task<PageResult<TitleListModel>> GetAllAsync(TitleListQueryModel listQuery)
     {
         var utcNow = DateTime.UtcNow;
         var query = unitOfWork.GetRepository<TitleEntity>().Get()
             .Include(t => t.Authors)
             .Include(t => t.CoverImage)
-            .Include(t => t.PhysicalCopies)
             .AsQueryable();
 
-        if (genre.HasValue)
-            query = query.Where(t => t.Genre == genre.Value);
+        if (listQuery.Genre.HasValue)
+            query = query.Where(t => t.Genre == listQuery.Genre.Value);
 
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(t => t.TitleName.Contains(search));
+        if (!string.IsNullOrWhiteSpace(listQuery.Search))
+        {
+            var search = listQuery.Search.Trim();
+            query = query.Where(t =>
+                t.TitleName.Contains(search) ||
+                t.Authors.Any(a => a.Name.Contains(search) || a.Surname.Contains(search)));
+        }
 
-        var entities = await query.ToListAsync();
+        if (!string.IsNullOrWhiteSpace(listQuery.Type))
+            query = listQuery.Type switch
+            {
+                "Book" => query.Where(t => t is BookEntity),
+                "Magazine" => query.Where(t => t is MagazineEntity),
+                _ => query,
+            };
+
+        if (listQuery.AvailableOnly == true)
+            query = query.Where(t => t.PhysicalCopies.Any(c => c.State == PhysicalCopyState.Available));
+
+        query = (listQuery.Sort, listQuery.Direction?.Equals("desc", StringComparison.OrdinalIgnoreCase) == true) switch
+        {
+            ("publicationDate", true) => query.OrderByDescending(t => t.PublicationDate),
+            ("publicationDate", false) => query.OrderBy(t => t.PublicationDate),
+            ("availableCopies", true) => query.OrderByDescending(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available)),
+            ("availableCopies", false) => query.OrderBy(t => t.PhysicalCopies.Count(c => c.State == PhysicalCopyState.Available)),
+            ("titleName", true) => query.OrderByDescending(t => t.TitleName),
+            _ => query.OrderBy(t => t.TitleName),
+        };
+
+        var total = await query.CountAsync();
+        var entities = await query
+            .Skip(listQuery.Skip)
+            .Take(listQuery.NormalizedPageSize)
+            .ToListAsync();
+
+        var titleIds = entities.Select(e => e.Id).ToList();
+        var copyCounts = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
+            .Where(c => titleIds.Contains(c.TitleId))
+            .GroupBy(c => c.TitleId)
+            .Select(g => new
+            {
+                TitleId = g.Key,
+                Total = g.Count(),
+                AvailableOrReserved = g.Count(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved),
+            })
+            .ToDictionaryAsync(x => x.TitleId);
+
         var activeReservationCounts = await ReservationRules.GetActiveReservationCountsByTitleAsync(
             unitOfWork,
-            entities.Select(entity => entity.Id),
+            titleIds,
             utcNow);
 
         var models = entities.Select(e =>
         {
             var model = mapper.Map<TitleListModel>(e);
-            model.AvailableCopies = ReservationRules.CountAvailableCopies(
-                e,
-                activeReservationCounts.GetValueOrDefault(e.Id));
+            var copyInfo = copyCounts.GetValueOrDefault(e.Id);
+            var availableCopies = ReservationRules.CountAvailableCopies(copyInfo?.AvailableOrReserved ?? 0, activeReservationCounts.GetValueOrDefault(e.Id));
+            model.TotalCopies = copyInfo?.Total ?? 0;
+            model.AvailableCopies = availableCopies;
             return model;
-        });
-        return models;
+        }).ToList();
+        return PageResult<TitleListModel>.Create(models, total, listQuery);
     }
 
     public async Task<TitleDetailModel?> GetByIdAsync(Guid id)

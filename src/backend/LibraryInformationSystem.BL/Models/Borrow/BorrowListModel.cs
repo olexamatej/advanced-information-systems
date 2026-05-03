@@ -13,4 +13,12 @@ public class BorrowListModel
     public DateTime DueDate { get; set; }
     public BorrowState BorrowState { get; set; }
     public ReturnState ReturnState { get; set; }
+    public string? UserName { get; set; }
+    public string? UserEmail { get; set; }
+    public string? TitleName { get; set; }
+    public Guid? CopyEvidenceIdentifier { get; set; }
+    public PhysicalCopyState? PhysicalCopyState { get; set; }
+    public bool IsOverdue { get; set; }
+    public int DaysOverdue { get; set; }
+    public bool ReturnedLate { get; set; }
 }

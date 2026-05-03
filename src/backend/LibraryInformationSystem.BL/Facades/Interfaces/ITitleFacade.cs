@@ -1,11 +1,11 @@
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.BL.Models.Title;
-using LibraryInformationSystem.Common.Enums;
 
 namespace LibraryInformationSystem.BL.Facades.Interfaces;
 
 public interface ITitleFacade
 {
-    Task<IEnumerable<TitleListModel>> GetAllAsync(Genre? genre = null, string? search = null);
+    Task<PageResult<TitleListModel>> GetAllAsync(TitleListQueryModel query);
     Task<TitleDetailModel?> GetByIdAsync(Guid id);
     Task<TitleAvailabilityModel?> GetAvailabilityAsync(Guid id);
     Task<TitleDetailModel> CreateAsync(TitleCreateModel model);

@@ -5,7 +5,7 @@ using LibraryInformationSystem.DAL.Seeds;
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class PhysicalCopiesTests(LibraryApiFactory factory)
+public class PhysicalCopiesTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     // ── Auth / RBAC ───────────────────────────────────────────────────────────
 

@@ -27,6 +27,61 @@ public class AccountTests(LibraryApiFactory factory) : ApiTestBase(factory)
     }
 
     [Fact]
+    public async Task UpdateProfile_WithAuth_UpdatesCurrentUser()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+        var updatedEmail = $"alice.updated.{Guid.NewGuid():N}@library.test";
+
+        var res = await client.PatchAsJsonAsync("/api/account/profile", new
+        {
+            Name = "Alicia",
+            Surname = "Reader",
+            Email = updatedEmail,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("Alicia", body);
+        Assert.Contains(updatedEmail, body);
+
+        var summaryRes = await client.GetAsync("/api/account/summary");
+        var summaryBody = await summaryRes.Content.ReadAsStringAsync();
+        Assert.Contains("Alicia", summaryBody);
+        Assert.Contains(updatedEmail, summaryBody);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_WithoutAuth_Returns401()
+    {
+        var client = factory.CreateAnonymousClient();
+
+        var res = await client.PatchAsJsonAsync("/api/account/profile", new
+        {
+            Name = "Alicia",
+            Surname = "Reader",
+            Email = "alicia@library.test",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_DifferentBodyId_Returns400()
+    {
+        var client = await factory.LoginAsCustomerAsync();
+
+        var res = await client.PatchAsJsonAsync("/api/account/profile", new
+        {
+            Id = Guid.NewGuid(),
+            Name = "Alicia",
+            Surname = "Reader",
+            Email = "alicia@library.test",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
     public async Task GetBorrows_WithAuth_ReturnsCustomerBorrows()
     {
         var client = await factory.LoginAsCustomerAsync();

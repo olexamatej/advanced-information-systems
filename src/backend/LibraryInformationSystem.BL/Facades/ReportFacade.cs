@@ -21,12 +21,16 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
         var totalTitles = await titleRepo.CountAsync();
         var totalBooks = await titleRepo.OfType<BookEntity>().CountAsync();
         var totalMagazines = await titleRepo.OfType<MagazineEntity>().CountAsync();
-        var totalCopies = await copyRepo.CountAsync();
+        var totalCopies = await copyRepo.CountAsync(c => c.State != PhysicalCopyState.Lost);
         var availableCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Available);
         var borrowedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Borrowed);
         var reservedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Reserved);
         var damagedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Damaged);
         var lostCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Lost);
+        var activeReservations = await unitOfWork.GetRepository<ReservationEntity>().Get()
+            .CountAsync(r =>
+                r.State == ReservationState.Active &&
+                r.ReservationTimeStamp > now - ReservationRules.ExpiryWindow);
         var totalUsers = await userManager.Users.CountAsync();
         var activeUsers = await userManager.Users.CountAsync(u => !u.UserBanned);
         var bannedUsers = await userManager.Users.CountAsync(u => u.UserBanned);
@@ -52,30 +56,30 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
             .ToListAsync();
 
         var mostBorrowed = await borrowQuery
-            .GroupBy(b => b.PhysicalCopyId)
-            .Select(g => new { PhysicalCopyId = g.Key, Count = g.Count() })
+            .Where(b => b.PhysicalCopy != null)
+            .GroupBy(b => b.PhysicalCopy!.TitleId)
+            .Select(g => new { TitleId = g.Key, Count = g.Count() })
             .OrderByDescending(x => x.Count)
             .Take(5)
             .ToListAsync();
 
-        var mostBorrowedIds = mostBorrowed.Select(m => m.PhysicalCopyId).ToList();
-        var copiesLookup = mostBorrowedIds.Count > 0
-            ? await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
-                .Include(c => c.Title)
-                .Where(c => mostBorrowedIds.Contains(c.Id))
-                .ToDictionaryAsync(c => c.Id)
-            : new Dictionary<Guid, PhysicalCopyEntity>();
+        var mostBorrowedIds = mostBorrowed.Select(m => m.TitleId).ToList();
+        var titlesLookup = mostBorrowedIds.Count > 0
+            ? await unitOfWork.GetRepository<TitleEntity>().Get()
+                .Where(t => mostBorrowedIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id)
+            : new Dictionary<Guid, TitleEntity>();
 
         var mostBorrowedModels = new List<MostBorrowedTitleModel>();
         foreach (var item in mostBorrowed)
         {
-            if (copiesLookup.TryGetValue(item.PhysicalCopyId, out var copy) && copy.Title is not null)
+            if (titlesLookup.TryGetValue(item.TitleId, out var title))
             {
                 mostBorrowedModels.Add(new MostBorrowedTitleModel
                 {
-                    TitleId = copy.TitleId,
-                    TitleName = copy.Title.TitleName,
-                    Type = copy.Title is BookEntity ? "Book" : "Magazine",
+                    TitleId = title.Id,
+                    TitleName = title.TitleName,
+                    Type = title is BookEntity ? "Book" : "Magazine",
                     BorrowCount = item.Count,
                 });
             }
@@ -98,6 +102,7 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
             TotalBorrows = totalBorrows,
             ActiveBorrows = activeBorrows,
             OverdueBorrows = overdueBorrows,
+            ActiveReservations = activeReservations,
             TotalFines = totalFines,
             UnpaidFinesCount = unpaidFinesCount,
             TotalUnpaidAmount = totalUnpaidAmount ?? 0,
@@ -112,7 +117,8 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
         var totalUsers = await unitOfWork.GetUserManager().Users.CountAsync();
         var bannedUsers = await unitOfWork.GetUserManager().Users.CountAsync(u => u.UserBanned);
         var totalTitles = await unitOfWork.GetRepository<TitleEntity>().Get().CountAsync();
-        var totalCopies = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get().CountAsync();
+        var totalCopies = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
+            .CountAsync(c => c.State != PhysicalCopyState.Lost);
         var now = DateTime.UtcNow;
         var activeBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
             .CountAsync(b => b.BorrowState == BorrowState.Active);

@@ -31,7 +31,7 @@ public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysi
         if (listQuery.EvidenceIdentifier.HasValue)
             query = query.Where(c => c.EvidenceIdentifier == listQuery.EvidenceIdentifier.Value);
         if (listQuery.AvailableOnly == true)
-            query = query.Where(c => c.State == PhysicalCopyState.Available);
+            query = query.Where(c => c.State == PhysicalCopyState.Available || c.State == PhysicalCopyState.Reserved);
         if (listQuery.State.HasValue)
             query = query.Where(c => c.State == listQuery.State.Value);
         if (!string.IsNullOrWhiteSpace(listQuery.Search))
@@ -85,14 +85,14 @@ public class PhysicalCopyFacade(IUnitOfWork unitOfWork, IMapper mapper) : IPhysi
     public async Task<PhysicalCopyDetailModel> UpdateAsync(PhysicalCopyUpdateModel model)
     {
         
-        var existing = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get()
+        var existing = await unitOfWork.GetRepository<PhysicalCopyEntity>().Get(true)
             .FirstOrDefaultAsync(c => c.Id == model.Id)
             ?? throw new KeyNotFoundException($"PhysicalCopy {model.Id} not found.");
 
         existing.State = model.State;
-        var updated = await unitOfWork.GetRepository<PhysicalCopyEntity>().UpdateAsync(existing);
+        await ReservationRules.ReconcileReservedCopiesAsync(unitOfWork, existing.TitleId);
         await unitOfWork.CommitAsync();
-        return mapper.Map<PhysicalCopyDetailModel>(updated);
+        return mapper.Map<PhysicalCopyDetailModel>(existing);
     }
 
     public async Task DeleteAsync(Guid id)

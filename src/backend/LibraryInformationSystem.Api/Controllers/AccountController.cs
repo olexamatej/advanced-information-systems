@@ -3,6 +3,7 @@ using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Borrow;
 using LibraryInformationSystem.BL.Models.Fine;
 using LibraryInformationSystem.BL.Models.Reservation;
+using LibraryInformationSystem.BL.Models.User;
 using LibraryInformationSystem.Common.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -40,6 +41,18 @@ public class AccountController(
             ActiveReservationCount = reservations.Total,
             UnpaidFineAmount = unpaidFineAmount,
         });
+    }
+
+    [HttpPatch("profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] UserUpdateModel model)
+    {
+        var userId = CurrentUserId;
+
+        if (model.Id != Guid.Empty && model.Id != userId)
+            return BadRequest("Body id does not match authenticated user.");
+
+        model.Id = userId;
+        return Ok(await userFacade.UpdateAsync(model));
     }
 
     [HttpGet("borrows")]

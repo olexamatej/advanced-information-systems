@@ -17,6 +17,20 @@ interface TitleMetaProps {
   className?: string;
 }
 
+function formatPublicationDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export default function TitleMeta({
   title,
   showPages = true,
@@ -28,6 +42,7 @@ export default function TitleMeta({
   const authorNames = title.authors
     .map((a) => `${a.name} ${a.surname}`)
     .join(", ");
+  const publicationDate = formatPublicationDate(title.publicationDate);
 
   if (compact) {
     return (
@@ -41,7 +56,7 @@ export default function TitleMeta({
         {showDate && (
           <span className="flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-[#8C9A84]" strokeWidth={1.5} />
-            {title.publicationDate}
+            {publicationDate}
           </span>
         )}
         {showPages && (
@@ -65,7 +80,7 @@ export default function TitleMeta({
       {showDate && (
         <div className="flex items-center gap-2">
           <Calendar className="w-3.5 h-3.5 text-[#8C9A84]" strokeWidth={1.5} />
-          <span>{title.publicationDate}</span>
+          <span>{publicationDate}</span>
         </div>
       )}
       {showPages && (

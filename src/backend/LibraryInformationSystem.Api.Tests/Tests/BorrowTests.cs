@@ -438,7 +438,7 @@ public class BorrowTests(LibraryApiFactory factory) : ApiTestBase(factory)
     }
 
     [Fact]
-    public async Task Create_WithMatchingReservation_FulfillsReservation()
+    public async Task Create_WithMatchingReservation_DeletesReservation()
     {
         var client = await factory.LoginAsEmployeeAsync();
         var titleId = await CreateBookWithCopiesAsync(client, copyCount: 0);
@@ -462,10 +462,8 @@ public class BorrowTests(LibraryApiFactory factory) : ApiTestBase(factory)
         borrowRes.EnsureSuccessStatusCode();
 
         var reservationDetailRes = await client.GetAsync($"/api/reservations/{reservationId}");
-        reservationDetailRes.EnsureSuccessStatusCode();
-        var body = await reservationDetailRes.Content.ReadAsStringAsync();
 
-        Assert.Contains("Fulfilled", body);
+        Assert.Equal(HttpStatusCode.NotFound, reservationDetailRes.StatusCode);
     }
 
     [Fact]

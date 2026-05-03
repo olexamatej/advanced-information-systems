@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Ban, Copy } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import type { PhysicalCopyDetail } from "@/lib/api/types";
 import { TitleWithStats } from "./types";
@@ -12,7 +12,7 @@ interface CopiesModalProps {
   title: TitleWithStats | null;
   copies: PhysicalCopyDetail[];
   onAddCopy: (titleId: string, purchaseDate: string) => void;
-  onDeleteCopy: (copyId: string) => void;
+  onMarkCopyLost: (copyId: string) => void;
 }
 
 function getTodayDateValue() {
@@ -22,11 +22,10 @@ function getTodayDateValue() {
 function stateBadgeClass(state: PhysicalCopyDetail["state"]) {
   switch (state) {
     case "Available":
+    case "Reserved":
       return "bg-green-100 text-green-700";
     case "Borrowed":
       return "bg-blue-100 text-blue-700";
-    case "Reserved":
-      return "bg-yellow-100 text-yellow-700";
     case "Damaged":
       return "bg-red-100 text-red-700";
     case "Lost":
@@ -36,21 +35,24 @@ function stateBadgeClass(state: PhysicalCopyDetail["state"]) {
   }
 }
 
-export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onDeleteCopy }: CopiesModalProps) {
+function displayCopyState(state: PhysicalCopyDetail["state"]) {
+  return state === "Reserved" ? "Available" : state;
+}
+
+export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onMarkCopyLost }: CopiesModalProps) {
   const [purchaseDate, setPurchaseDate] = useState(getTodayDateValue());
 
-  useEffect(() => {
-    if (isOpen) {
-      setPurchaseDate(getTodayDateValue());
-    }
-  }, [isOpen]);
+  const handleClose = () => {
+    setPurchaseDate(getTodayDateValue());
+    onClose();
+  };
 
   if (!title) return null;
 
   const titleCopies = copies.filter((c) => c.titleId === title.id);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Manage Copies" size="lg">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Manage Copies" size="xl">
       <div className="p-6 space-y-6">
         <div className="bg-[#F9F8F4] rounded-2xl p-4">
           <h3 className="font-medium text-[#2D3A31] mb-3">Add New Copy</h3>
@@ -92,31 +94,35 @@ export function CopiesModal({ isOpen, onClose, title, copies, onAddCopy, onDelet
               titleCopies.map((copy) => (
                 <div
                   key={copy.id}
-                  className="flex items-center justify-between p-4 border border-[#E6E2DA] rounded-xl"
+                  className="flex flex-col gap-3 p-4 border border-[#E6E2DA] rounded-xl sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-center gap-3">
-                    <Copy className="w-5 h-5 text-[#8C9A84]" strokeWidth={1.5} />
-                    <div>
-                      <p className="text-sm font-medium text-[#2D3A31] font-mono">
-                        {copy.evidenceIdentifier.slice(-12)}
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Copy className="mt-0.5 h-5 w-5 shrink-0 text-[#8C9A84]" strokeWidth={1.5} />
+                    <div className="min-w-0">
+                      <p className="break-all font-mono text-sm font-medium text-[#2D3A31]">
+                        {copy.evidenceIdentifier}
                       </p>
                       <p className="text-xs text-[#A89F91]">
                         Purchased: {new Date(copy.purchaseDate).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-3 self-end sm:self-auto">
                     <span
                       className={`px-2.5 py-1 rounded-full text-xs font-medium ${stateBadgeClass(copy.state)}`}
                     >
-                      {copy.state}
+                      {displayCopyState(copy.state)}
                     </span>
-                    <button
-                      onClick={() => onDeleteCopy(copy.id)}
-                      className="p-2 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" strokeWidth={1.5} />
-                    </button>
+                    {copy.state === "Available" && (
+                      <button
+                        onClick={() => onMarkCopyLost(copy.id)}
+                        className="p-2 text-[#C27B66] hover:bg-[#C27B66]/10 rounded-full transition-colors"
+                        title="Mark as lost"
+                        aria-label="Mark copy as lost"
+                      >
+                        <Ban className="w-4 h-4" strokeWidth={1.5} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))

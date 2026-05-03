@@ -31,7 +31,6 @@ public class DALInstaller
         {
             var context = provider.GetRequiredService<LibraryDbContext>();
             var store = new UserStore<UserEntity, RoleEntity, LibraryDbContext, Guid>(context);
-            store.AutoSaveChanges = false;
             return store;
         });
         
@@ -39,7 +38,6 @@ public class DALInstaller
         {
             var context = provider.GetRequiredService<LibraryDbContext>();
             var store = new RoleStore<RoleEntity, LibraryDbContext, Guid>(context);
-            store.AutoSaveChanges = false;
             return store;
         });
         

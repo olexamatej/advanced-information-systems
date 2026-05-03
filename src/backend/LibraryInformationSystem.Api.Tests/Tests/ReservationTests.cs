@@ -530,9 +530,10 @@ public class ReservationTests(LibraryApiFactory factory) : ApiTestBase(factory)
     private async Task<Guid> CreateBookWithCopiesAsync(HttpClient employeeClient, int copyCount)
     {
         var isbnSuffix = Guid.NewGuid().ToString("N")[..13];
-        var createTitleRes = await employeeClient.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createTitleRes = await employeeClient.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = $"Reservation Test {Guid.NewGuid():N}",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 100,

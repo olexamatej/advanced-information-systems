@@ -18,41 +18,31 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
         var copyRepo = unitOfWork.GetRepository<PhysicalCopyEntity>().Get();
         var userManager = unitOfWork.GetUserManager();
 
-        var totalTitlesTask = titleRepo.CountAsync();
-        var totalBooksTask = titleRepo.OfType<BookEntity>().CountAsync();
-        var totalMagazinesTask = titleRepo.OfType<MagazineEntity>().CountAsync();
-        var totalCopiesTask = copyRepo.CountAsync();
-        var availableCopiesTask = copyRepo.CountAsync(c => c.State == PhysicalCopyState.Available);
-        var borrowedCopiesTask = copyRepo.CountAsync(c => c.State == PhysicalCopyState.Borrowed);
-        var reservedCopiesTask = copyRepo.CountAsync(c => c.State == PhysicalCopyState.Reserved);
-        var damagedCopiesTask = copyRepo.CountAsync(c => c.State == PhysicalCopyState.Damaged);
-        var lostCopiesTask = copyRepo.CountAsync(c => c.State == PhysicalCopyState.Lost);
-        var totalUsersTask = userManager.Users.CountAsync();
-        var activeUsersTask = userManager.Users.CountAsync(u => !u.UserBanned);
-        var bannedUsersTask = userManager.Users.CountAsync(u => u.UserBanned);
-
-        await Task.WhenAll(
-            totalTitlesTask, totalBooksTask, totalMagazinesTask,
-            totalCopiesTask, availableCopiesTask, borrowedCopiesTask,
-            reservedCopiesTask, damagedCopiesTask, lostCopiesTask,
-            totalUsersTask, activeUsersTask, bannedUsersTask);
+        var totalTitles = await titleRepo.CountAsync();
+        var totalBooks = await titleRepo.OfType<BookEntity>().CountAsync();
+        var totalMagazines = await titleRepo.OfType<MagazineEntity>().CountAsync();
+        var totalCopies = await copyRepo.CountAsync();
+        var availableCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Available);
+        var borrowedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Borrowed);
+        var reservedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Reserved);
+        var damagedCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Damaged);
+        var lostCopies = await copyRepo.CountAsync(c => c.State == PhysicalCopyState.Lost);
+        var totalUsers = await userManager.Users.CountAsync();
+        var activeUsers = await userManager.Users.CountAsync(u => !u.UserBanned);
+        var bannedUsers = await userManager.Users.CountAsync(u => u.UserBanned);
 
         var borrowQuery = unitOfWork.GetRepository<BorrowEntity>().Get();
         if (since.HasValue) borrowQuery = borrowQuery.Where(b => b.BorrowTimeStamp >= since.Value);
 
-        var totalBorrowsTask = borrowQuery.CountAsync();
-        var activeBorrowsTask = borrowQuery.CountAsync(b => b.BorrowState == BorrowState.Active);
-        var overdueBorrowsTask = borrowQuery.CountAsync(b => b.BorrowState == BorrowState.Active && b.DueDate < now);
+        var totalBorrows = await borrowQuery.CountAsync();
+        var activeBorrows = await borrowQuery.CountAsync(b => b.BorrowState == BorrowState.Active);
+        var overdueBorrows = await borrowQuery.CountAsync(b => b.BorrowState == BorrowState.Active && b.DueDate < now);
 
         var fineQuery = unitOfWork.GetRepository<FineEntity>().Get();
-        var totalFinesTask = fineQuery.CountAsync();
-        var unpaidFinesCountTask = fineQuery.CountAsync(f => !f.Paid);
-        var totalUnpaidAmountTask = fineQuery.Where(f => !f.Paid).SumAsync(f => (double?)f.Amount);
-        var totalPaidAmountTask = fineQuery.Where(f => f.Paid).SumAsync(f => (double?)f.Amount);
-
-        await Task.WhenAll(
-            totalBorrowsTask, activeBorrowsTask, overdueBorrowsTask,
-            totalFinesTask, unpaidFinesCountTask, totalUnpaidAmountTask, totalPaidAmountTask);
+        var totalFines = await fineQuery.CountAsync();
+        var unpaidFinesCount = await fineQuery.CountAsync(f => !f.Paid);
+        var totalUnpaidAmount = await fineQuery.Where(f => !f.Paid).SumAsync(f => (double?)f.Amount);
+        var totalPaidAmount = await fineQuery.Where(f => f.Paid).SumAsync(f => (double?)f.Amount);
 
         var genreCounts = await unitOfWork.GetRepository<TitleEntity>().Get()
             .GroupBy(t => t.Genre)
@@ -93,25 +83,25 @@ public class ReportFacade(IUnitOfWork unitOfWork) : IReportFacade
 
         return new LibraryStatisticsModel
         {
-            TotalTitles = totalTitlesTask.Result,
-            TotalBooks = totalBooksTask.Result,
-            TotalMagazines = totalMagazinesTask.Result,
-            TotalCopies = totalCopiesTask.Result,
-            AvailableCopies = availableCopiesTask.Result,
-            BorrowedCopies = borrowedCopiesTask.Result,
-            ReservedCopies = reservedCopiesTask.Result,
-            DamagedCopies = damagedCopiesTask.Result,
-            LostCopies = lostCopiesTask.Result,
-            TotalUsers = totalUsersTask.Result,
-            ActiveUsers = activeUsersTask.Result,
-            BannedUsers = bannedUsersTask.Result,
-            TotalBorrows = totalBorrowsTask.Result,
-            ActiveBorrows = activeBorrowsTask.Result,
-            OverdueBorrows = overdueBorrowsTask.Result,
-            TotalFines = totalFinesTask.Result,
-            UnpaidFinesCount = unpaidFinesCountTask.Result,
-            TotalUnpaidAmount = totalUnpaidAmountTask.Result ?? 0,
-            TotalPaidAmount = totalPaidAmountTask.Result ?? 0,
+            TotalTitles = totalTitles,
+            TotalBooks = totalBooks,
+            TotalMagazines = totalMagazines,
+            TotalCopies = totalCopies,
+            AvailableCopies = availableCopies,
+            BorrowedCopies = borrowedCopies,
+            ReservedCopies = reservedCopies,
+            DamagedCopies = damagedCopies,
+            LostCopies = lostCopies,
+            TotalUsers = totalUsers,
+            ActiveUsers = activeUsers,
+            BannedUsers = bannedUsers,
+            TotalBorrows = totalBorrows,
+            ActiveBorrows = activeBorrows,
+            OverdueBorrows = overdueBorrows,
+            TotalFines = totalFines,
+            UnpaidFinesCount = unpaidFinesCount,
+            TotalUnpaidAmount = totalUnpaidAmount ?? 0,
+            TotalPaidAmount = totalPaidAmount ?? 0,
             GenreCounts = genreCounts,
             MostBorrowedTitles = mostBorrowedModels,
         };

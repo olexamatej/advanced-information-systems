@@ -210,9 +210,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory) : ApiTestBase(facto
         var client = await factory.LoginAsEmployeeAsync();
         const string coverImageUrl = "https://images.example.com/covers/test-book.jpg";
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Cover Image Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2021, 2, 10, 0, 0, 0, DateTimeKind.Utc),
             Pages = 220,
@@ -459,9 +460,10 @@ public class InventoryTitlesTests(LibraryApiFactory factory) : ApiTestBase(facto
         var client = await factory.LoginAsEmployeeAsync();
         const string updatedCoverImageUrl = "https://images.example.com/covers/updated-title.jpg";
 
-        var createRes = await client.PostAsJsonAsync("/api/inventory/titles/books", new
+        var createRes = await client.PostAsJsonAsync("/api/inventory/titles", new
         {
             TitleName = "Update Cover Book",
+            Type = "Book",
             Genre = 0,
             PublicationDate = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Pages = 180,

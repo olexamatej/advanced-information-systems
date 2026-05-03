@@ -95,7 +95,6 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         }
 
         var created = mapper.Map<UserDetailModel>(user);
-        await unitOfWork.CommitAsync();
         created.Roles = (await unitOfWork.GetUserManager().GetRolesAsync(user)).ToList();
         await PopulateStatsAsync(created, user.Id);
         return created;
@@ -112,7 +111,6 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         user.UserName = model.Email;
 
         await unitOfWork.GetUserManager().UpdateAsync(user);
-        await unitOfWork.CommitAsync();
 
         var result = mapper.Map<UserDetailModel>(user);
         result.Roles = (await unitOfWork.GetUserManager().GetRolesAsync(user)).ToList();
@@ -127,7 +125,6 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
 
         user.UserBanned = banned;
         await unitOfWork.GetUserManager().UpdateAsync(user);
-        await unitOfWork.CommitAsync();
 
         var result = mapper.Map<UserDetailModel>(user);
         result.Roles = (await unitOfWork.GetUserManager().GetRolesAsync(user)).ToList();
@@ -158,8 +155,6 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         if (!addResult.Succeeded)
             throw new DomainException(addResult.Errors.Select(e => e.Description));
 
-        await unitOfWork.CommitAsync();
-
         var refreshedUser = await unitOfWork.GetUserManager().FindByIdAsync(model.UserId.ToString())
             ?? throw new KeyNotFoundException($"User {model.UserId} not found after role update.");
 
@@ -175,47 +170,45 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
     {
         var now = DateTime.UtcNow;
 
-        var activeBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
+        var activeBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId) && b.BorrowState == BorrowState.Active)
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var totalBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
+        var totalBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId))
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var overdueBorrowsTask = unitOfWork.GetRepository<BorrowEntity>().Get()
+        var overdueBorrows = await unitOfWork.GetRepository<BorrowEntity>().Get()
             .Where(b => userIds.Contains(b.UserId) && b.BorrowState == BorrowState.Active && b.DueDate < now)
             .GroupBy(b => b.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var activeReservationsTask = unitOfWork.GetRepository<ReservationEntity>().Get()
+        var activeReservations = await unitOfWork.GetRepository<ReservationEntity>().Get()
             .Where(r => userIds.Contains(r.UserId) && r.State == ReservationState.Active)
             .GroupBy(r => r.UserId)
             .Select(g => new { UserId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.UserId, x => x.Count);
 
-        var unpaidFinesTask = unitOfWork.GetRepository<FineEntity>().Get()
+        var unpaidFines = await unitOfWork.GetRepository<FineEntity>().Get()
             .Where(f => userIds.Contains(f.UserId) && !f.Paid)
             .GroupBy(f => f.UserId)
             .Select(g => new { UserId = g.Key, Total = g.Sum(f => (double?)f.Amount) ?? 0 })
             .ToDictionaryAsync(x => x.UserId, x => x.Total);
 
-        await Task.WhenAll(activeBorrowsTask, totalBorrowsTask, overdueBorrowsTask, activeReservationsTask, unpaidFinesTask);
-
         var map = new Dictionary<Guid, UserStats>();
         foreach (var id in userIds)
         {
             map[id] = new UserStats(
-                activeBorrowsTask.Result.GetValueOrDefault(id),
-                totalBorrowsTask.Result.GetValueOrDefault(id),
-                overdueBorrowsTask.Result.GetValueOrDefault(id),
-                activeReservationsTask.Result.GetValueOrDefault(id),
-                unpaidFinesTask.Result.GetValueOrDefault(id)
+                activeBorrows.GetValueOrDefault(id),
+                totalBorrows.GetValueOrDefault(id),
+                overdueBorrows.GetValueOrDefault(id),
+                activeReservations.GetValueOrDefault(id),
+                unpaidFines.GetValueOrDefault(id)
             );
         }
         return map;

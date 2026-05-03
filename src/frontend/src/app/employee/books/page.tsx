@@ -182,14 +182,14 @@ export default function BookManagementPage() {
         )
       );
     } else {
-      const endpoint = payload.type === "book" ? "/api/inventory/titles/books" : "/api/inventory/titles/magazines";
-      const created = await api.post<TitleList>(endpoint, {
+      const created = await api.post<TitleList>(apiEndpoints.inventory.createTitle, {
         titleName: payload.titleName,
         description: payload.description,
         coverImageUrl: payload.coverImageUrl,
         publicationDate: payload.publicationDate,
         pages: payload.pages,
         genre: payload.genre,
+        type: payload.type === "book" ? "Book" : "Magazine",
         isbn: payload.isbn,
         issn: payload.issn,
         authorIds: payload.authorIds,

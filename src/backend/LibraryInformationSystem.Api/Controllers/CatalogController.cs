@@ -1,5 +1,6 @@
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Catalog;
+using LibraryInformationSystem.BL.Models.Title;
 using LibraryInformationSystem.Common.Enums;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,8 +17,8 @@ public class CatalogController(ITitleFacade facade) : ControllerBase
     });
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Genre? genre, [FromQuery] string? search)
-        => Ok(await facade.GetAllAsync(genre, search));
+    public async Task<IActionResult> GetAll([FromQuery] TitleListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)

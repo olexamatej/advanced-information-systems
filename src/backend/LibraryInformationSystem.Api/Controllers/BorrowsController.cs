@@ -2,6 +2,7 @@ using System.Security.Claims;
 using LibraryInformationSystem.Api.Auth;
 using LibraryInformationSystem.BL.Facades.Interfaces;
 using LibraryInformationSystem.BL.Models.Borrow;
+using LibraryInformationSystem.BL.Models.Common;
 using LibraryInformationSystem.Common.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,12 +18,12 @@ public class BorrowsController(IBorrowFacade facade) : ControllerBase
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Guid? userId, [FromQuery] BorrowState? state)
-        => Ok(await facade.GetAllAsync(userId, state));
+    public async Task<IActionResult> GetAll([FromQuery] BorrowListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [HttpGet("overdue")]
-    public async Task<IActionResult> GetOverdue()
-        => Ok(await facade.GetOverdueAsync());
+    public async Task<IActionResult> GetOverdue([FromQuery] PageQueryModel query)
+        => Ok(await facade.GetOverdueAsync(query));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)

@@ -1,12 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using LibraryInformationSystem.Common.Enums;
+using LibraryInformationSystem.DAL;
+using LibraryInformationSystem.DAL.Entities;
 using LibraryInformationSystem.DAL.Seeds;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LibraryInformationSystem.Api.Tests.Tests;
 
 [Collection("Api")]
-public class BorrowTests(LibraryApiFactory factory)
+public class BorrowTests(LibraryApiFactory factory) : ApiTestBase(factory)
 {
     [Fact]
     public async Task GetAll_WithoutAuth_Returns401()
@@ -37,7 +40,8 @@ public class BorrowTests(LibraryApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
-        Assert.NotEqual("[]", body.Trim());
+        Assert.Contains("\"items\":", body);
+        Assert.Contains("\"total\":", body);
     }
 
     [Fact]
@@ -217,14 +221,15 @@ public class BorrowTests(LibraryApiFactory factory)
     }
 
     [Fact]
-    public async Task Return_WithDamagedState_BodyContainsDamagedReturn()
+    public async Task Return_WithDamagedCopy_BodyContainsSeparateCopyState()
     {
         var client = await factory.LoginAsEmployeeAsync();
+        var copyId = await CreateAvailableCopyAsync(client);
 
         var createRes = await client.PostAsJsonAsync("/api/borrows", new
         {
             UserId = TestingSeeds.UserCustomerId,
-            PhysicalCopyId = TestingSeeds.Copy1984_2Id,
+            PhysicalCopyId = copyId,
             DueDate = DateTime.UtcNow.AddDays(14),
         });
         createRes.EnsureSuccessStatusCode();
@@ -233,12 +238,32 @@ public class BorrowTests(LibraryApiFactory factory)
 
         var returnRes = await client.PostAsJsonAsync($"/api/borrows/{id}/return", new
         {
-            ReturnState = 3, // ReturnedDamaged
+            PhysicalCopyState = "Damaged",
         });
 
         Assert.Equal(HttpStatusCode.OK, returnRes.StatusCode);
         var body = await returnRes.Content.ReadAsStringAsync();
-        Assert.Contains("ReturnedDamaged", body);
+        Assert.Contains("ReturnedOnTime", body);
+        Assert.Contains("\"physicalCopyState\":\"Damaged\"", body);
+    }
+
+    [Fact]
+    public async Task Return_OverdueAndDamaged_RepresentsLateAndPhysicalConditionSeparately()
+    {
+        var client = await factory.LoginAsEmployeeAsync();
+        var borrowId = await CreateOverdueBorrowAsync();
+
+        var returnRes = await client.PostAsJsonAsync($"/api/borrows/{borrowId}/return", new
+        {
+            PhysicalCopyState = "Damaged",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, returnRes.StatusCode);
+        var body = await returnRes.Content.ReadAsStringAsync();
+        Assert.Contains("\"borrowState\":\"Returned\"", body);
+        Assert.Contains("\"returnState\":\"ReturnedLate\"", body);
+        Assert.Contains("\"returnedLate\":true", body);
+        Assert.Contains("\"physicalCopyState\":\"Damaged\"", body);
     }
 
     // ── Auth / RBAC ───────────────────────────────────────────────────────────
@@ -452,6 +477,50 @@ public class BorrowTests(LibraryApiFactory factory)
 
         Assert.NotEqual(HttpStatusCode.InternalServerError, res.StatusCode);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    private static async Task<Guid> CreateAvailableCopyAsync(HttpClient client)
+    {
+        var res = await client.PostAsJsonAsync("/api/inventory/copies", new
+        {
+            TitleId = TestingSeeds.BookNineteenEightyFourId,
+            PurchaseDate = DateTime.UtcNow,
+            State = "Available",
+        });
+        res.EnsureSuccessStatusCode();
+        return System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task<Guid> CreateOverdueBorrowAsync()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+        var copyId = Guid.NewGuid();
+        var borrowId = Guid.NewGuid();
+
+        db.PhysicalCopies.Add(new PhysicalCopyEntity
+        {
+            Id = copyId,
+            EvidenceIdentifier = Guid.NewGuid(),
+            TitleId = TestingSeeds.BookNineteenEightyFourId,
+            PurchaseDate = DateTime.UtcNow.AddDays(-30),
+            State = PhysicalCopyState.Borrowed,
+        });
+        db.Borrows.Add(new BorrowEntity
+        {
+            Id = borrowId,
+            UserId = TestingSeeds.UserCustomerId,
+            PhysicalCopyId = copyId,
+            IssuedByEmployeeId = TestingSeeds.UserEmployeeId,
+            BorrowTimeStamp = DateTime.UtcNow.AddDays(-20),
+            DueDate = DateTime.UtcNow.AddDays(-5),
+            BorrowState = BorrowState.Active,
+            ReturnState = ReturnState.NotReturned,
+        });
+        await db.SaveChangesAsync();
+
+        return borrowId;
     }
 
     private async Task<Guid> CreateBookWithCopiesAsync(HttpClient employeeClient, int copyCount)

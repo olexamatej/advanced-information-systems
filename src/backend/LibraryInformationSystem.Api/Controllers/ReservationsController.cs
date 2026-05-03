@@ -22,8 +22,8 @@ public class ReservationsController(
         User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Employee);
     [Authorize(Roles = Roles.AdminOrEmployee)]
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] Guid? userId, [FromQuery] ReservationState? state)
-        => Ok(await facade.GetAllAsync(userId, state));
+    public async Task<IActionResult> GetAll([FromQuery] ReservationListQueryModel query)
+        => Ok(await facade.GetAllAsync(query));
 
     [Authorize(Roles = Roles.AdminOrEmployee)]
     [HttpGet("{id:guid}")]
@@ -36,7 +36,7 @@ public class ReservationsController(
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ReservationCreateModel model)
     {
-        if (!IsStaff)
+        if (model.UserId == Guid.Empty || !IsStaff)
             model.UserId = CurrentUserId;
 
         var created = await facade.CreateAsync(model);

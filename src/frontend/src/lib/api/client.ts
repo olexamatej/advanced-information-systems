@@ -9,6 +9,34 @@ export class ApiError extends Error {
   }
 }
 
+function extractErrorMessages(body: unknown): string[] {
+  if (!body || typeof body !== "object") {
+    return [];
+  }
+
+  const payload = body as { errors?: unknown; message?: unknown; title?: unknown };
+
+  if (Array.isArray(payload.errors)) {
+    return payload.errors.filter((error): error is string => typeof error === "string");
+  }
+
+  if (payload.errors && typeof payload.errors === "object") {
+    return Object.values(payload.errors)
+      .flatMap((value) => (Array.isArray(value) ? value : [value]))
+      .filter((error): error is string => typeof error === "string");
+  }
+
+  if (typeof payload.message === "string") {
+    return [payload.message];
+  }
+
+  if (typeof payload.title === "string") {
+    return [payload.title];
+  }
+
+  return [];
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -39,11 +67,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    const errors =
-      (body as { errors?: string[] } | null)?.errors ??
-      ((body as { message?: string } | null)?.message
-        ? [(body as { message: string }).message]
-        : []);
+    const errors = extractErrorMessages(body);
     throw new ApiError(res.status, errors.length ? errors : [`HTTP ${res.status}`]);
   }
 

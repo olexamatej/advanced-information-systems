@@ -171,6 +171,7 @@ export const apiEndpoints = {
 
   account: {
     summary: `${API_PREFIX}/account/summary`,
+    updateProfile: `${API_PREFIX}/account/profile`,
     borrows: (query?: Pick<BorrowListQuery, "state" | "page" | "pageSize">) =>
       withQuery(`${API_PREFIX}/account/borrows`, query),
     reservations: (query?: Pick<ReservationListQuery, "state" | "page" | "pageSize">) =>

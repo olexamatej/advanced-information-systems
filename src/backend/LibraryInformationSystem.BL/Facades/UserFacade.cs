@@ -110,7 +110,9 @@ public class UserFacade(IUnitOfWork unitOfWork, IMapper mapper) : IUserFacade
         user.Email = model.Email;
         user.UserName = model.Email;
 
-        await unitOfWork.GetUserManager().UpdateAsync(user);
+        var updateResult = await unitOfWork.GetUserManager().UpdateAsync(user);
+        if (!updateResult.Succeeded)
+            throw new DomainException(updateResult.Errors.Select(e => e.Description));
 
         var result = mapper.Map<UserDetailModel>(user);
         result.Roles = (await unitOfWork.GetUserManager().GetRolesAsync(user)).ToList();

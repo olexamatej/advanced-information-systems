@@ -32,7 +32,10 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 var frontendOptions = builder.Configuration.GetSection("Frontend").Get<FrontendOptions>() ?? new FrontendOptions();
 var frontendOrigin = frontendOptions.Origin;
 
-builder.Services.AddScoped<IDataSeeder, TestingSeeds>();
+var demoSeedPassword = builder.Configuration["DemoSeedPassword"];
+builder.Services.AddScoped<IDataSeeder>(_ => string.IsNullOrWhiteSpace(demoSeedPassword)
+    ? new TestingSeeds()
+    : new TestingSeeds(demoSeedPassword));
 builder.Services.Configure<FrontendOptions>(builder.Configuration.GetSection("Frontend"));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 
@@ -41,7 +44,7 @@ var dalOptions = new DALOptions
 {
     ConnectionString = connectionString,
     DbContextOptionsBuilder = options => options.UseNpgsql(connectionString),
-    SeedData = true,
+    SeedData = !string.IsNullOrWhiteSpace(demoSeedPassword),
 };
 builder.Services.AddSingleton(dalOptions);
 builder.Services.AddInstaller<DALInstaller>(dalOptions);
@@ -55,10 +58,15 @@ var s3Config = new AmazonS3Config
     ServiceURL = builder.Configuration["Minio:ServiceUrl"] ?? "http://localhost:9000",
     ForcePathStyle = true,
 };
-var s3Credentials = new Amazon.Runtime.BasicAWSCredentials(
-    builder.Configuration["Minio:AccessKey"] ?? "",
-    builder.Configuration["Minio:SecretKey"] ?? "");
-builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(s3Credentials, s3Config));
+builder.Services.AddSingleton<IAmazonS3>(_ =>
+{
+    var accessKey = builder.Configuration["Minio:AccessKey"];
+    var secretKey = builder.Configuration["Minio:SecretKey"];
+    if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey))
+        throw new InvalidOperationException("Set Minio__AccessKey and Minio__SecretKey.");
+
+    return new AmazonS3Client(new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey), s3Config);
+});
 builder.Services.AddSingleton<IObjectStorageProvider, S3ObjectStorageProvider>();
 builder.Services.AddSingleton(new MinioOptions
 {

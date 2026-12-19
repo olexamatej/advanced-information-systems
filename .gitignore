@@ -12,7 +12,8 @@ src/frontend/.next/
 .pnpm-store/
 
 # Environment files
-.env
+.env*
+!.env.example
 *.local
 
 # Local SDK bootstrap artifacts

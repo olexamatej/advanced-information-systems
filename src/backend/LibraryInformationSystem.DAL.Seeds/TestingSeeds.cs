@@ -21,6 +21,15 @@ public class TestingSeeds : IDataSeeder
     public static readonly Guid UserEmployeeId = Guid.Parse("20000000-0000-0000-0000-000000000002");
     public static readonly Guid UserAdminId    = Guid.Parse("20000000-0000-0000-0000-000000000003");
     public static string DefaultPassword { get; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)) + "a!";
+    private readonly string _password;
+
+    public TestingSeeds() : this(DefaultPassword) { }
+
+    public TestingSeeds(string password)
+    {
+        _password = password;
+    }
+
 
     // ── Authors ────────────────────────────────────────────────────────────────
     public static readonly Guid AuthorOrwellId  = Guid.Parse("30000000-0000-0000-0000-000000000001");
@@ -106,8 +115,8 @@ public class TestingSeeds : IDataSeeder
         var employee = MakeUser(UserEmployeeId, "Bob",   "Jones",  "bob@library.test");
         var admin    = MakeUser(UserAdminId,    "Carol", "Admin",  "carol@library.test");
 
-        customer.PasswordHash = hasher.HashPassword(customer, DefaultPassword);
-        employee.PasswordHash = hasher.HashPassword(employee, DefaultPassword);
+        customer.PasswordHash = hasher.HashPassword(customer, _password);
+        employee.PasswordHash = hasher.HashPassword(employee, _password);
         admin.PasswordHash    = hasher.HashPassword(admin,    DefaultPassword);
 
         await context.Users.AddRangeAsync(customer, employee, admin);
